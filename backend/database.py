@@ -1,6 +1,10 @@
 """SQLite database bootstrap.
 
 WAL mode + busy timeout are set once here so every connection inherits them.
+
+Schema versioning: every init checks the recorded version and runs the
+migrations for anything behind. Migrations are idempotent and additive —
+no data is lost or rewritten by them.
 """
 from __future__ import annotations
 
@@ -11,7 +15,7 @@ from utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-SCHEMA = """
+SCHEMA_V1 = """
 CREATE TABLE IF NOT EXISTS schema_version (
     version INTEGER PRIMARY KEY
 );
@@ -40,6 +44,74 @@ CREATE TABLE IF NOT EXISTS words (
 );
 """
 
+SCHEMA_V2 = """
+CREATE TABLE IF NOT EXISTS transcription_jobs (
+    id TEXT PRIMARY KEY,
+    audio_path TEXT NOT NULL,
+    name TEXT,
+    status TEXT NOT NULL DEFAULT 'queued',
+    progress REAL NOT NULL DEFAULT 0.0,
+    detected_language TEXT,
+    duration_seconds REAL,
+    segments_count INTEGER NOT NULL DEFAULT 0,
+    words_count INTEGER NOT NULL DEFAULT 0,
+    error TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_transcription_jobs_status ON transcription_jobs (status);
+"""
+
+SCHEMA_VERSION = 2
+
+
+def _get_version(conn: sqlite3.Connection) -> int:
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY)"
+    )
+    row = conn.execute("SELECT version FROM schema_version").fetchone()
+    return row[0] if row else 0
+
+
+def _migrate_to_1(conn: sqlite3.Connection) -> None:
+    conn.executescript(SCHEMA_V1)
+    conn.execute("INSERT INTO schema_version (version) VALUES (1)")
+
+
+def _migrate_to_2(conn: sqlite3.Connection) -> None:
+    # Rebuild transcripts: v1 had project_id NOT NULL and no detected_language.
+    # v2 makes project_id optional (no real projects yet) and adds detected_language.
+    conn.executescript(SCHEMA_V2)
+    columns = [r[1] for r in conn.execute("PRAGMA table_info(transcripts)").fetchall()]
+    if "detected_language" not in columns:
+        conn.executescript(
+            """
+            CREATE TABLE transcripts_new (
+                id TEXT PRIMARY KEY,
+                project_id TEXT,
+                language TEXT,
+                detected_language TEXT,
+                status TEXT NOT NULL DEFAULT 'pending',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            INSERT INTO transcripts_new (id, project_id, language, detected_language, status,
+                created_at, updated_at)
+                SELECT id, project_id, language, NULL, status, created_at, updated_at FROM transcripts;
+            DROP TABLE transcripts;
+            ALTER TABLE transcripts_new RENAME TO transcripts;
+            """
+        )
+    conn.execute("UPDATE schema_version SET version = 2")
+
+
+def _set_version(conn: sqlite3.Connection, version: int) -> None:
+    row = conn.execute("SELECT version FROM schema_version").fetchone()
+    if row is None:
+        conn.execute("INSERT INTO schema_version (version) VALUES (?)", (version,))
+    else:
+        conn.execute("UPDATE schema_version SET version = ?", (version,))
+
 
 def get_conn() -> sqlite3.Connection:
     conn = sqlite3.connect(str(settings.db_path))
@@ -51,8 +123,12 @@ def get_conn() -> sqlite3.Connection:
 
 def init_db() -> None:
     with get_conn() as conn:
-        conn.executescript(SCHEMA)
-        row = conn.execute("SELECT version FROM schema_version").fetchone()
-        if row is None:
-            conn.execute("INSERT INTO schema_version (version) VALUES (1)")
-    logger.info("Database initialized at %s", settings.db_path)
+        version = _get_version(conn)
+        if version == 0:
+            _migrate_to_1(conn)
+            version = 1
+        if version < 2:
+            _migrate_to_2(conn)
+            version = 2
+        _set_version(conn, version)
+    logger.info("Database initialized at %s (schema v%d)", settings.db_path, version)

@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Build artifacts
+frontend/dist/
+frontend/src-tauri/target/
+frontend/src-tauri/gen/
+
+# Local app data (WAL/SQLite, uploads, downloaded models)
+backend/.shreeoos/
+.shreeoos/
+
+# Environment / secrets
+.env
+*.local
+
+# Test / lint artifacts
+.pytest_cache/
+coverage/
+.ruff_cache/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

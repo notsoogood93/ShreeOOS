@@ -4,9 +4,13 @@ A privacy-first, **fully offline** desktop application for transcribing, proofin
 and exporting audio — built for Windows 10/11 (x64). No cloud, no telemetry,
 no internet required after install. User audio never leaves the machine.
 
-> **Status: Walking Skeleton (Milestone 0–1).** The backend and frontend are fully
-> implemented and tested; the Tauri shell is scaffolded but **cannot be built in
-> this sandbox** (no Rust toolchain). See [Building the Windows installer](#building-the-windows-installer).
+> **Status: Walking Skeleton (M0–M1) + Transcription (M2).** The backend and
+> frontend are implemented and tested; M2 (transcription engine + job
+> pipeline + frontend panel) is implemented and tested against a deterministic
+> fake engine. The real Whisper engine must be installed once on your Windows
+> machine (see [First run / model setup](#first-run--model-setup)). The Tauri shell
+> is scaffolded but **cannot be built in this sandbox** (no Rust toolchain).
+> See [Building the Windows installer](#building-the-windows-installer).
 
 ## What works today
 
@@ -20,13 +24,23 @@ no internet required after install. User audio never leaves the machine.
   - Open audio → metadata → waveform → play/pause/seek
   - WAV files work **without ffmpeg** (pure-Python WAV parser); other formats use ffmpeg when present
   - Backend-offline indicator, error banners, running fully offline
-- Verified in-sandbox: 5 pytest tests pass; `tsc` and `vite build` are clean;
-  full HTTP stack (health → metadata → waveform → 206 range streams) exercised end-to-end.
+- Transcription pipeline (Milestone 2):
+  - `POST /api/v1/transcribe/` — create a job (queued)
+  - `GET  /api/v1/transcribe/{job_id}` — poll status / progress / result summary
+  - `GET  /api/v1/transcribe/{job_id}/transcript` — word-level transcript with timestamps
+  - `GET  /api/v1/models/` and `/api/v1/models/status` — model install status
+  - Background worker processes one job at a time (persistent SQLite state, WAL mode)
+  - Frontend "Transcribe" panel: status pill, progress bar, word list synced to the player
+- Verified in-sandbox: 10 pytest tests pass (5 audio + 5 transcription); `tsc` and
+  `vite build` clean; full HTTP stack (health → metadata → waveform → 206 range
+  streams → transcribe → transcript) exercised end-to-end.
 
 ## What is intentionally NOT implemented yet (Milestones 2–6)
 
-- Transcription engine (faster-whisper), synced editor, DOCX export, installer
-- Tauri desktop shell — scaffolded; **must be built and tested on Windows**
+- Whisper model first-run download — **not yet runnable here** (Hugging Face is
+  unreachable from this sandbox; the downloader script is ready and honest about
+  its own failure). Requires one internet connection on your Windows machine.
+- Synced editor with confidence colors, DOCX export, installer, Tauri desktop shell — scaffolded; **must be built and tested on Windows**
 - Native file-dialog bridge (Tauri plugin) — browser dev uses a file picker instead
 
 ## Architecture
@@ -93,8 +107,30 @@ cd frontend && npm run typecheck && npm run build
 - No telemetry, no analytics, no crash reporting, no update checks.
 - No outbound network calls in normal operation. The only network paths are:
   Vite dev server (localhost), Tauri shell (localhost backend), and the
-  *opt-in, first-use* Whisper model download (M2+; never on every launch).
+  *opt-in, first-use* Whisper model download (never on every launch).
 - The frontend talks to the backend via `127.0.0.1` only.
+
+## First run / model setup
+
+Transcription requires one one-time model download. On your Windows machine:
+
+```bash
+cd backend
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt -r requirements-model.txt   # model deps (~100 MB)
+python scripts/download_model.py                            # downloads Whisper-tiny (~75 MB)
+```
+
+After that the app works **fully offline**. Model files land in
+`~/.shreeoos/models/whisper-<size>/`. The `tiny` model is the default (small,
+fast on CPU); larger sizes (`base`, `small`, `medium`, `large-v3`) are available
+via `--model <size>` for higher accuracy on machines with more RAM.
+
+Note: this sandbox cannot reach Hugging Face, so the downloader has not been
+exercised here. It fails honestly by design — no partial model is reported as
+installed. The deterministic fake engine (`SHREEOOS_TRANSCRIPTION_ENGINE=fake`)
+is for development and tests only and is never used in production runs.
 
 ## Building the Windows installer
 

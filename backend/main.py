@@ -10,9 +10,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.v1.routes import audio, health
+from api.v1.routes import audio, health, models, transcribe
 from config import settings
 from database import init_db
+from services import transcription_service
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -21,6 +22,7 @@ logger = get_logger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    transcription_service.start_worker()
     logger.info("Backend starting up (offline mode, port %d)", settings.port)
     yield
     logger.info("Backend shutting down")
@@ -47,3 +49,5 @@ app.add_middleware(
 
 app.include_router(health.router, prefix="/health", tags=["health"])
 app.include_router(audio.router, prefix="/api/v1/audio", tags=["audio"])
+app.include_router(transcribe.router, prefix="/api/v1/transcribe", tags=["transcribe"])
+app.include_router(models.router, prefix="/api/v1/models", tags=["models"])

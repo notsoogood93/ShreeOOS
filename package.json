@@ -1,0 +1,14 @@
+{
+  "name": "shreeoos",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ShreeOOS — Offline Transcription & Proofing Suite",
+  "scripts": {
+    "dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "typecheck": "npm --prefix frontend run typecheck",
+    "tauri": "npm --prefix frontend run tauri --",
+    "test": "cd backend && .venv/bin/python -m pytest -q",
+    "lint": "cd backend && .venv/bin/ruff check"
+  }
+}

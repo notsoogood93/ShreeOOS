@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "arena/**"]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install backend deps
+        working-directory: backend
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
+      - name: Ruff
+        working-directory: backend
+        run: .venv/bin/ruff check
+      - name: Tests
+        working-directory: backend
+        run: .venv/bin/python -m pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        working-directory: frontend
+        run: npm ci
+      - name: Typecheck
+        working-directory: frontend
+        run: npm run typecheck
+      - name: Build
+        working-directory: frontend
+        run: npm run build
+
+  windows-smoke:
+    # Windows smoke test for the pieces that work on Windows today: backend
+    # tests + frontend build. The Tauri desktop shell is intentionally not
+    # compiled in CI yet (requires a manual Windows build — see README).
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Backend tests on Windows
+        working-directory: backend
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          .venv\Scripts\pip install -r requirements.txt -r requirements-dev.txt
+          .venv\Scripts\python -m pytest -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      - name: Frontend build on Windows
+        working-directory: frontend
+        shell: pwsh
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build

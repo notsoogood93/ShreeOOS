@@ -1,0 +1,40 @@
+{
+  "package": {
+    "productName": "ShreeOOS",
+    "version": "0.1.0"
+  },
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build",
+    "devUrl": "http://127.0.0.1:1420",
+    "withGlobalTauri": false,
+    "frontendDist": "../dist"
+  },
+  "tauri": {
+    "allowlist": {
+      "all": false,
+      "fs": { "scope": ["**"] },
+      "shell": { "all": false }
+    },
+    "bundle": {
+      "active": true,
+      "targets": ["msi", "nsis"],
+      "icon": [
+        "icons/32x32.png",
+        "icons/128x128.png",
+        "icons/128x128@2x.png"
+      ]
+    },
+    "windows": [
+      {
+        "title": "ShreeOOS",
+        "width": 1080,
+        "height": 760,
+        "minWidth": 860,
+        "minHeight": 560,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ]
+  }
+}

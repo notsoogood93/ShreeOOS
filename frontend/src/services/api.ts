@@ -60,3 +60,39 @@ export async function backendHealth(): Promise<boolean> {
     return false;
   }
 }
+
+export async function createTranscriptionJob(audioPath: string, name?: string) {
+  const resp = await fetch(`${BASE}/api/v1/transcribe/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ audio_path: audioPath, name: name ?? null }),
+  });
+  if (!resp.ok) throw new Error(await parseError(resp));
+  return resp.json() as Promise<{ job_id: string; status: string; created_at: string | null }>;
+}
+
+export async function fetchTranscriptionJob(jobId: string) {
+  const resp = await fetch(`${BASE}/api/v1/transcribe/${encodeURIComponent(jobId)}`);
+  if (!resp.ok) throw new Error(await parseError(resp));
+  return resp.json();
+}
+
+export async function fetchTranscript(jobId: string) {
+  const resp = await fetch(`${BASE}/api/v1/transcribe/${encodeURIComponent(jobId)}/transcript`);
+  if (!resp.ok) {
+    const msg = await parseError(resp);
+    if (resp.status === 409) {
+      const err = new Error(msg) as Error & { code: string };
+      err.code = "not_ready";
+      throw err;
+    }
+    throw new Error(msg);
+  }
+  return resp.json();
+}
+
+export async function fetchModelStatus() {
+  const resp = await fetch(`${BASE}/api/v1/models/status`);
+  if (!resp.ok) return null;
+  return resp.json() as Promise<{ model: string; installed: boolean; path: string | null; message: string }>;
+}

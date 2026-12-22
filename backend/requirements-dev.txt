@@ -1,2 +1,5 @@
+# Pinned exact versions (verified in-sandbox).
 pytest==9.2.0
 ruff==0.17.8
+# starlette 1.x TestClient requires httpx2; without the model deps it is not present.
+httpx2==2.18.1

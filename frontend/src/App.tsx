@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { WaveformCanvas } from "./components/WaveformCanvas";
 import { PlayerControls } from "./components/PlayerControls";
 import { OpenFile } from "./components/OpenFile";
+import { TranscribePanel } from "./components/TranscribePanel";
 import { useAudioPlayer } from "./hooks/useAudioPlayer";
 import { fetchMetadata, fetchWaveform, uploadAudio, streamUrl, backendHealth } from "./services/api";
 import { isTauri } from "./utils/isTauri";
@@ -170,6 +171,8 @@ export default function App() {
             </dl>
           )}
         </section>
+
+        <TranscribePanel audioPath={audioPath} fileName={fileName} seekTo={player.seekTo} />
       </main>
 
       <audio ref={player.audioRef} preload="metadata" playsInline aria-hidden="true" />

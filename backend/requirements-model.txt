@@ -1,0 +1,7 @@
+# Optional: real Whisper engine. Install once on your Windows machine (needs internet):
+#   pip install -r requirements-model.txt
+# then run:
+#   python scripts/download_model.py
+# After that the app works fully offline.
+faster-whisper==1.2.1
+ctranslate2==4.9.4

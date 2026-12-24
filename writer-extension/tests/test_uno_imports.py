@@ -9,6 +9,8 @@ import sys
 import types
 from pathlib import Path
 
+import pytest
+
 
 def _module(name, **attributes):
     module = types.ModuleType(name)
@@ -117,3 +119,36 @@ def test_timer_is_callback_based():
             imported.update(alias.name for alias in node.names)
     assert "XTimerListener" not in imported
     assert "XCallback" in imported
+
+
+def test_labels_use_fixed_text_model(monkeypatch):
+    class Control:
+        pass
+
+    class Model:
+        def __init__(self):
+            self.services = []
+            self.inserted = None
+
+        def createInstance(self, service):
+            self.services.append(service)
+            return Control()
+
+        def insertByName(self, name, control):
+            self.inserted = name
+
+    _fake_uno(monkeypatch)
+    monkeypatch.delitem(sys.modules, "shreeoos_writer.uno_ui", raising=False)
+    import shreeoos_writer.uno_ui as ui
+
+    model = Model()
+    ui.add_label(model, "title", "ShreeOOS Writer", 10, 8)
+    assert model.services == ["com.sun.star.awt.UnoControlFixedTextModel"]
+    assert model.inserted == "title"
+
+    class BrokenModel:
+        def createInstance(self, service):
+            return None
+
+    with pytest.raises(RuntimeError, match="UnoControlFixedTextModel"):
+        ui.add_label(BrokenModel(), "title", "x", 0, 0)

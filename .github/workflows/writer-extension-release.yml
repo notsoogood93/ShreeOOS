@@ -1,0 +1,63 @@
+name: Writer extension release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to attach the .oxt to
+        required: true
+        default: writer-v0.1.0
+  push:
+    tags:
+      - "writer-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    # ubuntu-24.04 still provides Python 3.9; the extension targets 3.9–3.11.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install test deps
+        run: python -m pip install pytest ruff==0.17.8
+
+      - name: Tests (no LibreOffice)
+        env:
+          PYTHONPATH: writer-extension/pythonpath
+        run: python -m pytest writer-extension/tests -q
+
+      - name: Ruff lint and format
+        run: |
+          ruff check writer-extension --config writer-extension/pyproject.toml
+          ruff format --check writer-extension --config writer-extension/pyproject.toml
+
+      - name: Build .oxt
+        run: python writer-extension/build.py
+
+      - name: Write checksum
+        working-directory: writer-extension/dist
+        run: sha256sum shreeoos-writer.oxt > shreeoos-writer.oxt.sha256
+
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" \
+              --title "ShreeOOS Writer Extension ${RELEASE_TAG#writer-}" \
+              --generate-notes
+          fi
+          gh release upload "$RELEASE_TAG" \
+            writer-extension/dist/shreeoos-writer.oxt \
+            writer-extension/dist/shreeoos-writer.oxt.sha256 \
+            --clobber

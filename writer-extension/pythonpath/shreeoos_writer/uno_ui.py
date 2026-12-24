@@ -262,10 +262,10 @@ def add_number(model, name, value, x, y, w=60, h=16, decimals=0, minimum=6.0, ma
     control.Width = w
     control.Height = h
     control.Value = float(value)
-    control.DecimalDigits = decimals
+    control.DecimalAccuracy = decimals
     control.Spin = True
-    control.MinValue = float(minimum)
-    control.MaxValue = float(maximum)
+    control.ValueMin = float(minimum)
+    control.ValueMax = float(maximum)
     control.FontHeight = FONT_SIZE
     model.insertByName(name, control)
     return name

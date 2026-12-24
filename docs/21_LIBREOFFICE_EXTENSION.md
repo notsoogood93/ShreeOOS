@@ -650,6 +650,7 @@ release ticket. Any failure blocks release.
 | 1.2 | 2026-12-24 | ShreeOOS engineering | Explicitly closeable dialogs (title-bar X), version in the panel heading, and restart recovery for queued/processing jobs |
 | 1.3 | 2026-12-24 | ShreeOOS engineering | Whisper transcription no longer calls ffprobe for duration (compressed audio decodes via PyAV); Cancel/Refresh recover the real terminal job status instead of a stale “Queued” label |
 | 1.4 | 2026-12-24 | ShreeOOS engineering | Pin PyAV <19 (faster-whisper 1.2.1 calls the removed `av.open(metadata_errors=...)`); report the mismatch as a clear engine error |
+| 1.5 | 2026-12-24 | ShreeOOS engineering | Keep the panel live during long CPU jobs: watchdog recovers a dropped UNO timer callback, and the status line shows elapsed seconds while processing |
 
 ---
 

@@ -564,8 +564,12 @@ step 3) the fake engine for deterministic Devanagari.
    restart Writer. The **ShreeOOS** menu and toolbar appear; **Tools ▸ Add-Ons**
    also lists the panel and help.
 2. Open a Writer document. **ShreeOOS ▸ Open ShreeOOS Panel** opens one modeless
-   window. Re-invoking the command focuses the existing window, not a duplicate.
-3. Start the backend:
+   window (the heading shows the extension version). Re-invoking the command
+   focuses the existing window, not a duplicate. Click the title-bar **X** and
+   confirm the panel closes; reopen it and confirm there is still only one.
+3. With the backend stopped, reopen the panel and confirm it auto-starts an
+   installed backend and re-queues any job left in `queued`/`processing` by a
+   previous shutdown. Then start the backend manually for the deterministic test:
    ```bash
    cd backend
    SHREEOOS_TRANSCRIPTION_ENGINE=fake uvicorn main:app --host 127.0.0.1 --port 8765
@@ -643,6 +647,7 @@ release ticket. Any failure blocks release.
 |---|---|---|---|
 | 1.0 | 2026-12-24 | ShreeOOS engineering | Addendum created: ADRs, architecture, requirements, packaging, test strategy, manual gate |
 | 1.1 | 2026-12-24 | ShreeOOS engineering | Backend auto-start and one-time, backend-owned model download (ADR-EXT-008); amended §1.2 non-goals; added download endpoints and acceptance steps |
+| 1.2 | 2026-12-24 | ShreeOOS engineering | Explicitly closeable dialogs (title-bar X), version in the panel heading, and restart recovery for queued/processing jobs |
 
 ---
 

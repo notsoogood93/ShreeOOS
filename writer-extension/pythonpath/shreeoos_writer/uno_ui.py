@@ -71,7 +71,13 @@ class _TopWindow(unohelper.Base, XTopWindowListener):
         pass
 
     def windowClosing(self, event):
-        pass
+        # Dispose here as well as in windowClosed: some window managers deliver
+        # only one of the two for modeless AWT dialogs.
+        if self.on_close:
+            try:
+                self.on_close()
+            except Exception:
+                traceback.print_exc()
 
     def windowClosed(self, event):
         if self.on_close:
@@ -184,6 +190,11 @@ def create_dialog(ctx, title: str, width: int, height: int):
     model.Height = height
     model.PositionX = 160
     model.PositionY = 80
+    # A UnoControlDialog is not guaranteed to be closeable by default; without
+    # this the title-bar X can be a no-op on some Windows LibreOffice builds.
+    model.Closeable = True
+    model.Moveable = True
+    model.Sizeable = True
     dialog = ctx.ServiceManager.createInstanceWithContext("com.sun.star.awt.UnoControlDialog", ctx)
     dialog.setModel(model)
     dialog.createPeer(toolkit(ctx), None)

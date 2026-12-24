@@ -19,6 +19,7 @@
   <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/backend_launcher.py" manifest:media-type="text/x-python"/>
   <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/config.py" manifest:media-type="text/x-python"/>
   <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/dialogs.py" manifest:media-type="text/x-python"/>
+  <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/diagnostics.py" manifest:media-type="text/x-python"/>
   <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/document_convert.py" manifest:media-type="text/x-python"/>
   <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/document_ops.py" manifest:media-type="text/x-python"/>
   <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/errors.py" manifest:media-type="text/x-python"/>

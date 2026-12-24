@@ -5,7 +5,7 @@
              xmlns:xlink="http://www.w3.org/1999/xlink">
 
   <identifier value="org.shreeoos.writer"/>
-  <version value="0.1.11"/>
+  <version value="0.1.12"/>
 
   <dependencies>
     <!-- Python 3.8+ is required (LibreOffice 7.2 was the first release with

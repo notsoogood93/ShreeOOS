@@ -62,3 +62,8 @@ def test_backend_lifecycle_settings_roundtrip(tmp_path: Path, monkeypatch):
     assert loaded.auto_start_backend is False
     assert loaded.auto_download_models is False
     assert loaded.backend_command.endswith("python.exe")
+
+
+def test_config_accepts_large_v3_turbo():
+    config = Config(model_size="large-v3-turbo")
+    assert config.model_size == "large-v3-turbo"

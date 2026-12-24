@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("tiny", "base", "small", "medium", "large-v3")]
+    [ValidateSet("tiny", "base", "small", "medium", "large-v3", "large-v3-turbo")]
     [string]$Model = "small"
 )
 

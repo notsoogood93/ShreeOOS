@@ -101,7 +101,9 @@ class Config:
     def __post_init__(self) -> None:
         self.api_url = validate_api_url(self.api_url)
         self.model_size = (
-            self.model_size if self.model_size in ("tiny", "base", "small", "medium", "large-v3") else "small"
+            self.model_size
+            if self.model_size in ("tiny", "base", "small", "medium", "large-v3", "large-v3-turbo")
+            else "small"
         )
         self.language = (self.language or "auto").lower()
         self.font_size = max(6.0, min(float(self.font_size or 12.0), 72.0))

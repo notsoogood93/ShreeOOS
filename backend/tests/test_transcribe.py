@@ -138,3 +138,7 @@ def test_restart_requeues_interrupted_jobs(wav, monkeypatch):
     transcription_service._queue.remove(job_id)
     transcription_service.process_now(job_id)
     assert transcription_service.get_job(job_id)["status"] == "complete"
+
+
+def test_large_v3_turbo_is_an_accepted_model():
+    assert transcription_service._normalise_model("large-v3-turbo") == "large-v3-turbo"

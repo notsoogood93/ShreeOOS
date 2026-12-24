@@ -53,7 +53,7 @@ def main():
         main._bind()
         main._load_fonts()
         assert dialog.getControl("model").getModel().ReadOnly is False
-        assert "large-v3" in tuple(dialog.getControl("model").getModel().StringItemList)
+        assert "large-v3-turbo" in tuple(dialog.getControl("model").getModel().StringItemList)
         progress = dialog.getControl("progress").getModel()
         assert progress.ProgressValueMin == 0
         assert progress.ProgressValueMax == 100

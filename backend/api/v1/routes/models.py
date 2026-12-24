@@ -11,7 +11,7 @@ from services import model_download_service
 
 router = APIRouter()
 
-MODEL_SIZES = ["tiny", "tiny.en", "base", "base.en", "small", "medium", "large-v3"]
+MODEL_SIZES = ["tiny", "tiny.en", "base", "base.en", "small", "medium", "large-v3", "large-v3-turbo"]
 
 
 def _size_kb(d: Path) -> int:

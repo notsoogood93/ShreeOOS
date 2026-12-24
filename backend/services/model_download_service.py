@@ -25,7 +25,7 @@ logger = get_logger(__name__)
 
 # Sizes exposed by the extension. English-only variants remain available for
 # compatibility with the desktop model list.
-MODEL_SIZES = ("tiny", "tiny.en", "base", "base.en", "small", "medium", "large-v3")
+MODEL_SIZES = ("tiny", "tiny.en", "base", "base.en", "small", "medium", "large-v3", "large-v3-turbo")
 
 _lock = threading.Lock()
 _jobs: dict[str, dict] = {}

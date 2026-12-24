@@ -15,7 +15,7 @@ conversion, and export into Writer — with **no cloud and no telemetry**.
 
 | Capability | Details |
 |---|---|
-| Transcribe audio | Choose a local WAV/MP3/FLAC/… file, model (`tiny`…`large-v3`), and language hint. Jobs run in the ShreeOOS backend; the panel polls progress and can cancel. |
+| Transcribe audio | Choose a local WAV/MP3/FLAC/… file, model (`tiny`…`large-v3-turbo`), and language hint. Jobs run in the ShreeOOS backend; the panel polls progress and can cancel. |
 | Import transcripts | Load ShreeOOS JSON, SRT, VTT, TXT/MD, DOCX, or ODT. DOCX/ODT text is extracted with the standard library (no `python-docx`). |
 | Insert into Writer | Title, metadata table, optional `[MM:SS]` timestamps, optional low-confidence highlighting, paragraph styles, Unicode/RTL-aware fonts, bookmarks for sync. |
 | Live highlighting | The current word gets a temporary background colour while audio plays. The previous colour is restored. Segment bookmarks survive edits and reopen. |
@@ -82,7 +82,7 @@ cd backend
 python scripts/download_model.py --model small
 ```
 
-`large-v3` is roughly 3 GB; the panel warns in the status line and never
+`large-v3` is roughly 3 GB and `large-v3-turbo` roughly 1.6 GB; the panel warns in the status line and never
 downloads on startup.
 
 Set `SHREEOOS_API_URL` to override the backend URL (loopback only). Set

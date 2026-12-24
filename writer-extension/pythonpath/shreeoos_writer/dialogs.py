@@ -57,6 +57,7 @@ MODEL_DOWNLOAD_GB = {
     "small": 0.5,
     "medium": 1.5,
     "large-v3": 3.0,
+    "large-v3-turbo": 1.6,
 }
 
 
@@ -186,7 +187,7 @@ class MainDialog:
         ui.add_combo(
             model,
             "model",
-            ["tiny", "base", "small", "medium", "large-v3"],
+            ["tiny", "base", "small", "medium", "large-v3-turbo", "large-v3"],
             62,
             208,
             96,

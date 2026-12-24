@@ -22,7 +22,7 @@ sys.path.insert(0, str(_BACKEND))
 from config import settings  # noqa: E402
 
 MODEL_SIZES = ["tiny", "tiny.en", "base", "base.en", "small", "small.en",
-               "medium", "medium.en", "large-v3", "large"]
+               "medium", "medium.en", "large-v3", "large-v3-turbo", "large"]
 
 
 def model_dir(model_size: str) -> Path:

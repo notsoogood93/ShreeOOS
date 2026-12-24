@@ -33,7 +33,7 @@ logger = get_logger(__name__)
 
 # Multilingual Whisper sizes. English-only `.en` variants are deliberately
 # absent: ShreeOOS is multilingual-first (Marathi/Sanskrit are first-class).
-MODEL_SIZES = ("tiny", "base", "small", "medium", "large-v3")
+MODEL_SIZES = ("tiny", "base", "small", "medium", "large-v3", "large-v3-turbo")
 DEFAULT_MODEL = "tiny"
 
 # Language hints exposed to the desktop UI and the Writer extension.

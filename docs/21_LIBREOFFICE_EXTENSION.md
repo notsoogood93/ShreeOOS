@@ -656,6 +656,7 @@ release ticket. Any failure blocks release.
 | 1.8 | 2026-12-24 | ShreeOOS engineering | Force a dialog peer repaint after label/progress changes and write a local UI-plumbing trace to `%TEMP%\shreeoos-writer.log` for field diagnosis |
 | 1.9 | 2026-12-24 | ShreeOOS engineering | Fix the repaint call: `XWindowPeer.invalidate` takes an InvalidateStyle short, not a Rectangle. The old call raised CannotConvertException on every update, so the model changed but the panel never repainted |
 | 2.0 | 2026-12-24 | ShreeOOS engineering | Set the completed-jobs list through `UnoControlListBoxModel.StringItemList` (the control method is not present on every build) and assert a real row in the LibreOffice smoke test |
+| 2.1 | 2026-12-24 | ShreeOOS engineering | Offer `large-v3-turbo` (~1.6 GB): near large-v3 accuracy with a four-layer decoder, much faster than large-v3 on CPU |
 
 ---
 

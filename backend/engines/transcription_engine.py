@@ -198,7 +198,8 @@ class WhisperTranscriptionEngine(TranscriptionEngine):
         if language not in ("auto", "en") and model_size.endswith(".en"):
             raise EngineUnavailableError(
                 f"Model '{model_size}' is English-only. Choose a multilingual model "
-                "(tiny, base, small, medium, large-v3) for Marathi, Sanskrit, or other languages."
+                "(tiny, base, small, medium, large-v3, large-v3-turbo) for Marathi, "
+                "Sanskrit, or other languages."
             )
 
         model = WhisperModel(str(self._model_dir(model_size)), device="cpu", compute_type="int8")

@@ -153,7 +153,7 @@ download as a one-click step when you press **Start transcription** with a model
 that is not installed (it needs the backend running and internet for that step).
 Model files land in
 `~/.shreeoos/models/whisper-<size>/`. The `tiny` model is the default (small,
-fast on CPU); larger sizes (`base`, `small`, `medium`, `large-v3`) are available
+fast on CPU); larger sizes (`base`, `small`, `medium`, `large-v3`, `large-v3-turbo`) are available
 via `--model <size>` for higher accuracy on machines with more RAM.
 
 Note: this sandbox cannot reach Hugging Face, so the downloader has not been

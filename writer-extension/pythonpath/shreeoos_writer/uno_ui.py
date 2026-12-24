@@ -7,11 +7,14 @@ import threading
 import time
 import traceback
 
+import uno
 import unohelper
 from com.sun.star.awt import XActionListener, XCallback, XItemListener, XTextListener, XTopWindowListener
 from com.sun.star.awt.MessageBoxButtons import BUTTONS_OK
 from com.sun.star.awt.MessageBoxType import ERRORBOX, INFOBOX, WARNINGBOX
 from com.sun.star.ui.dialogs.TemplateDescription import FILEOPEN_SIMPLE, FILESAVE_SIMPLE
+
+from . import diagnostics as diag
 
 FONT_SIZE = 9.0
 SMALL_FONT_SIZE = 8.0
@@ -146,6 +149,29 @@ class Timer:
             self._listener = None
             self._thread = None
 
+    def capture_window(self):
+        """Resolve the dialog HWND while still on the main thread."""
+        if os.name != "nt" or self.window is None or self._hwnd_probed:
+            return
+        self._hwnd_probed = True
+        try:
+            peer = self.window.getPeer()
+            if peer is not None:
+                try:
+                    import uno
+
+                    peer = peer.queryInterface(
+                        uno.getTypeByName("com.sun.star.awt.XSystemDependentWindowPeer")
+                    )
+                except Exception:
+                    diag.exception("hwnd.query")
+                handle = peer.getWindowHandle(b"", 1) if peer is not None else 0
+                self._hwnd = int(handle) if handle else None
+        except Exception:
+            diag.exception("hwnd.resolve")
+            self._hwnd = None
+        diag.log("native.hwnd", hwnd=self._hwnd)
+
     def _native_wake(self):
         """Post a no-op Win32 message so an idle LibreOffice pumps its queue.
 
@@ -154,26 +180,7 @@ class Timer:
         callback sits in the queue even though the backend is progressing.
         PostMessage(WM_NULL) to the dialog's own HWND is enough to wake it.
         """
-        if os.name != "nt" or self.window is None:
-            return
-        if not self._hwnd_probed:
-            self._hwnd_probed = True
-            try:
-                peer = self.window.getPeer()
-                if peer is not None:
-                    try:
-                        import uno
-
-                        peer = peer.queryInterface(
-                            uno.getTypeByName("com.sun.star.awt.XSystemDependentWindowPeer")
-                        )
-                    except Exception:
-                        pass
-                    handle = peer.getWindowHandle(b"", 1) if peer is not None else 0
-                    self._hwnd = int(handle) if handle else None
-            except Exception:
-                self._hwnd = None
-        if not self._hwnd:
+        if os.name != "nt" or not self._hwnd:
             return
         try:
             import ctypes
@@ -185,9 +192,10 @@ class Timer:
             # WM_NULL also makes the main thread drain the callback that was
             # just queued, even if it was about to go back to sleep.
             result = ctypes.c_size_t()
-            user32.SendMessageTimeoutW(hwnd, 0, 0, 0, 0x0002 | 0x0001, 100, ctypes.byref(result))
+            sent = user32.SendMessageTimeoutW(hwnd, 0, 0, 0, 0x0002 | 0x0001, 100, ctypes.byref(result))
+            diag.log_every("native.wake", 20, "native.wake", sent=sent)
         except Exception:
-            pass
+            diag.exception("native.wake")
 
     def start(self):
         if self._thread is not None and not self._thread.is_alive():
@@ -209,9 +217,14 @@ class Timer:
                 self._pending = True
                 self._pending_since = now
             try:
+                # Wake the office first: on an idle frame the callback post can
+                # itself wait for the main thread to yield.
+                self._native_wake()
                 self._async.addCallback(self._listener, None)
                 self._native_wake()
+                diag.log_every("timer.post", 8, "timer.post", pending=1)
             except Exception:
+                diag.exception("timer.post")
                 with self._lock:
                     self._pending = False
         self._pending_since = 0.0
@@ -229,15 +242,18 @@ class Timer:
             self._pending = False
             self._pending_since = 0.0
         try:
+            self._native_wake()
             self._async.addCallback(self._listener, None)
             self._native_wake()
+            diag.log_every("wake", 4, "timer.wake")
         except Exception:
-            pass
+            diag.exception("timer.wake")
 
     def _notify(self):
         with self._lock:
             self._pending = False
             self._pending_since = 0.0
+        diag.log_every("notify", 4, "ui.notify", closed=self._stop.is_set())
         if self._stop.is_set():
             return
         try:
@@ -257,6 +273,20 @@ class Timer:
 
 def toolkit(ctx):
     return ctx.ServiceManager.createInstanceWithContext("com.sun.star.awt.Toolkit", ctx)
+
+
+def refresh(dialog) -> None:
+    """Ask the dialog peer to repaint after a model-only text change."""
+    try:
+        size = dialog.getPosSize()
+        rect = uno.createUnoStruct("com.sun.star.awt.Rectangle")
+        rect.X = 0
+        rect.Y = 0
+        rect.Width = size.Width
+        rect.Height = size.Height
+        dialog.getPeer().invalidate(rect)
+    except Exception:
+        diag.exception("ui.refresh")
 
 
 def create_dialog(ctx, title: str, width: int, height: int):
@@ -506,12 +536,14 @@ def set_text(dialog, name, value: str) -> None:
         return
     try:
         control.setText(text_value)
+        refresh(dialog)
         return
     except Exception:
         pass
     # Buttons are XButton (Label), not XTextComponent (Text).
     try:
         control.setLabel(text_value)
+        refresh(dialog)
     except Exception:
         pass
 
@@ -580,6 +612,7 @@ def set_items(dialog, name, items) -> None:
 def set_progress(dialog, name, fraction: float) -> None:
     try:
         dialog.getControl(name).setProgressValue(int(max(0.0, min(1.0, fraction)) * 100))
+        refresh(dialog)
     except Exception:
         pass
 

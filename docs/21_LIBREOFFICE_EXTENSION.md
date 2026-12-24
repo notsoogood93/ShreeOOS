@@ -653,6 +653,7 @@ release ticket. Any failure blocks release.
 | 1.5 | 2026-12-24 | ShreeOOS engineering | Keep the panel live during long CPU jobs: watchdog recovers a dropped UNO timer callback, and the status line shows elapsed seconds while processing |
 | 1.6 | 2026-12-24 | ShreeOOS engineering | Poll thread wakes the UI directly; Refresh reads the backend synchronously; an opened panel attaches to a running job and names the job blocking a queued one |
 | 1.7 | 2026-12-24 | ShreeOOS engineering | Wake an idle LibreOffice on Windows: post WM_NULL to the dialog HWND after queueing the async callback, so progress repaints without a click |
+| 1.8 | 2026-12-24 | ShreeOOS engineering | Force a dialog peer repaint after label/progress changes and write a local UI-plumbing trace to `%TEMP%\shreeoos-writer.log` for field diagnosis |
 
 ---
 

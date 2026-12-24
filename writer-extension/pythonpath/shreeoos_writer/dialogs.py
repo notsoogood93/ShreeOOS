@@ -16,6 +16,7 @@ import unohelper
 from com.sun.star.view import XSelectionChangeListener
 
 from . import __version__
+from . import diagnostics as diag
 from . import uno_ui as ui
 from .api_client import ApiClient
 from .backend_launcher import ensure_backend
@@ -151,12 +152,18 @@ class MainDialog:
         self.dialog, model = ui.create_dialog(ctx, "ShreeOOS Writer", 486, 632)
         self._build(model)
         self._bind()
+        diag.reset()
+        diag.log("panel.open", version=__version__)
         self._load_fonts()
         self._restore_document_state()
         ui.on_close(self.dialog, self.dispose)
         self.timer = ui.Timer(ctx, 250, self._tick, window=self.dialog)
         self.timer.start()
         self.dialog.setVisible(True)
+        try:
+            self.timer.capture_window()
+        except Exception:
+            diag.exception("timer.capture")
         if ui.checked(self.dialog, "chk_follow"):
             self._toggle_follow()
         self._refresh_jobs_async()
@@ -348,6 +355,7 @@ class MainDialog:
     def _tick(self) -> None:
         if self._closed:
             return
+        diag.log_every("tick", 4, "ui.tick", q=self._queue.qsize())
         for _ in range(50):
             try:
                 kind, callback, payload = self._queue.get_nowait()
@@ -387,9 +395,11 @@ class MainDialog:
         async timer callback: a button click still runs, so read the backend
         directly and repaint instead of queueing work that may never run.
         """
+        diag.log("refresh.now")
         try:
             data = self._list_jobs_with_autostart()
         except Exception as exc:  # noqa: BLE001
+            diag.exception("refresh.now.error")
             self._on_api_error(exc)
             return
         self._on_jobs(data)
@@ -431,6 +441,7 @@ class MainDialog:
             except Exception:
                 pass
         ui.set_text(self.dialog, "connection", f"Backend: connected ({len(self.jobs)} completed)")
+        diag.log("jobs.update", active=len(self.active_jobs), completed=len(self.jobs), job=self.job_id[:8])
         if self.job_id and self._last_job_status not in ("complete", "completed", "failed", "cancelled"):
             # Refresh is also a status check for the current job.
             self._run(
@@ -662,8 +673,16 @@ class MainDialog:
                 try:
                     job = self.api.get_job(job_id)
                 except Exception as exc:  # noqa: BLE001
+                    diag.exception("poll.error")
                     self._queue.put(("error", self._show_error, exc))
                     return
+                diag.log_every(
+                    "poll",
+                    4,
+                    "poll.job",
+                    status=job.get("status"),
+                    pct=round(float(job.get("progress") or 0.0) * 100, 1),
+                )
                 self._queue.put(("job", job))
                 self.timer.wake()
                 if job.get("status") in ("complete", "failed", "cancelled"):
@@ -680,6 +699,12 @@ class MainDialog:
 
     def _on_job_update(self, job: dict) -> None:
         status = job.get("status", "")
+        diag.log(
+            "job.update",
+            job=(job.get("job_id") or "")[:8],
+            status=status,
+            pct=round(float(job.get("progress") or 0.0) * 100, 1),
+        )
         self._last_job_status = status
         progress = float(job.get("progress", 0.0) or 0.0)
         if progress > 1.0:

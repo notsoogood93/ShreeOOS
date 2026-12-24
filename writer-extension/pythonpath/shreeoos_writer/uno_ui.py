@@ -168,11 +168,27 @@ class Timer:
                     self._pending = False
         self._pending_since = 0.0
 
+    def wake(self):
+        """Ask for a callback now, from any thread.
+
+        The timer thread can be waiting on an AsyncCallback that the office
+        never delivers. A poll thread that has fresh job data uses this to
+        bypass that wait rather than leaving the panel stale.
+        """
+        if self._async is None:
+            return
+        with self._lock:
+            self._pending = False
+            self._pending_since = 0.0
+        try:
+            self._async.addCallback(self._listener, None)
+        except Exception:
+            pass
+
     def _notify(self):
         with self._lock:
             self._pending = False
             self._pending_since = 0.0
-        self._pending_since = 0.0
         if self._stop.is_set():
             return
         try:

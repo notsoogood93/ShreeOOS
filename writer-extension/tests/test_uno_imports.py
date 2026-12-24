@@ -205,3 +205,33 @@ def test_combo_is_selectable(monkeypatch):
     ui.add_combo(model, "model", ["tiny", "small"], 0, 0, text="small")
     assert model.control.ReadOnly is False
     assert tuple(model.control.StringItemList) == ("tiny", "small")
+
+
+def test_queued_job_names_the_job_blocking_it(monkeypatch):
+    _fake_uno(monkeypatch)
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parent.parent))
+    import shreeoos_writer.dialogs as dialogs
+
+    texts = {}
+    monkeypatch.setattr(dialogs.ui, "set_text", lambda dialog, name, text: texts.__setitem__(name, text))
+    monkeypatch.setattr(dialogs.ui, "set_progress", lambda dialog, name, value: None)
+
+    dialog = dialogs.MainDialog.__new__(dialogs.MainDialog)
+    dialog.dialog = object()
+    dialog.active_jobs = [
+        {
+            "job_id": "running",
+            "status": "processing",
+            "name": "16.Sept 07 2016.mp3",
+            "progress": 0.2175,
+        }
+    ]
+    dialog._job_started = __import__("time").monotonic() - 5
+    dialog._last_job_status = ""
+
+    dialog._on_job_update({"job_id": "waiting", "status": "queued", "progress": 0.0})
+
+    message = texts["job_status"]
+    assert message.startswith("Queued behind")
+    assert "16.Sept 07 2016.mp3" in message
+    assert "processing 21%" in message

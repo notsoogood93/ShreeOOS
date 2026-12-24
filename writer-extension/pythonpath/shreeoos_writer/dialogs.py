@@ -146,6 +146,7 @@ class MainDialog:
         self._model_download_thread: threading.Thread | None = None
         self._last_job_status = ""
         self._job_started = 0.0
+        self.active_jobs: list[dict] = []
 
         self.dialog, model = ui.create_dialog(ctx, "ShreeOOS Writer", 486, 632)
         self._build(model)
@@ -276,7 +277,7 @@ class MainDialog:
         ui.add_button(model, "btn_close", "Close", 374, 608, 100, 18)
 
     def _bind(self) -> None:
-        ui.bind_action(self.dialog, "btn_refresh", lambda e: self._refresh_jobs_async())
+        ui.bind_action(self.dialog, "btn_refresh", lambda e: self._refresh_jobs_now())
         ui.bind_action(self.dialog, "btn_load", lambda e: self._load_selected_job_async())
         ui.bind_action(self.dialog, "btn_open", lambda e: self._open_transcript_file())
         ui.bind_action(self.dialog, "btn_audio", lambda e: self._pick_audio())
@@ -379,6 +380,30 @@ class MainDialog:
         ui.set_text(self.dialog, "connection", "Backend: connecting…")
         self._run(self._list_jobs_with_autostart, self._on_jobs, self._on_api_error)
 
+    def _refresh_jobs_now(self) -> None:
+        """Refresh on the UI thread.
+
+        This is the escape hatch when the office has stopped delivering the
+        async timer callback: a button click still runs, so read the backend
+        directly and repaint instead of queueing work that may never run.
+        """
+        try:
+            data = self._list_jobs_with_autostart()
+        except Exception as exc:  # noqa: BLE001
+            self._on_api_error(exc)
+            return
+        self._on_jobs(data)
+        if self.job_id and self._last_job_status not in (
+            "complete",
+            "completed",
+            "failed",
+            "cancelled",
+        ):
+            try:
+                self._on_job_update(self.api.get_job(self.job_id))
+            except Exception as exc:  # noqa: BLE001
+                self._on_api_error(exc)
+
     def _list_jobs_with_autostart(self) -> dict:
         try:
             return self.api.list_jobs()
@@ -391,7 +416,9 @@ class MainDialog:
             return self.api.list_jobs()
 
     def _on_jobs(self, data: dict) -> None:
-        self.jobs = [j for j in (data.get("jobs") or []) if j.get("status") in ("complete", "completed")]
+        all_jobs = data.get("jobs") or []
+        self.active_jobs = [j for j in all_jobs if j.get("status") in ("queued", "processing")]
+        self.jobs = [j for j in all_jobs if j.get("status") in ("complete", "completed")]
         items = []
         for job in self.jobs:
             lang = language_label(job.get("detected_language") or job.get("language"))
@@ -413,6 +440,21 @@ class MainDialog:
                     self.dialog, "job_status", f"Could not read job status: {getattr(exc, 'message', exc)}"
                 ),
             )
+        elif not self.job_id and self.active_jobs:
+            # A panel opened while a job is already running should attach to
+            # it, not claim there is nothing to show.
+            job = next(
+                (j for j in self.active_jobs if j.get("status") == "processing"),
+                self.active_jobs[0],
+            )
+            self.job_id = job.get("job_id", "")
+            self.audio_path = job.get("audio_path", self.audio_path)
+            if self.audio_path:
+                ui.set_text(self.dialog, "audio_field", self.audio_path)
+            self._last_job_status = job.get("status", "")
+            self._job_started = time.monotonic()
+            self._on_job_update(job)
+            self._start_polling(self.job_id)
         else:
             ui.set_text(self.dialog, "job_status", "Select a completed transcription, or start a new one.")
 
@@ -623,6 +665,7 @@ class MainDialog:
                     self._queue.put(("error", self._show_error, exc))
                     return
                 self._queue.put(("job", job))
+                self.timer.wake()
                 if job.get("status") in ("complete", "failed", "cancelled"):
                     return
                 if self._poll_stop.wait(0.7):
@@ -651,11 +694,21 @@ class MainDialog:
                     "job_status",
                     f"Processing… {int(progress * 100)}% ({elapsed}s; CPU may take several minutes)",
                 )
+            elif status == "queued" and self._blocking_job(job):
+                blocker = self._blocking_job(job)
+                name = (blocker.get("name") or blocker.get("job_id") or "another job")[:48]
+                bpct = int(float(blocker.get("progress") or 0.0) * 100)
+                ui.set_text(
+                    self.dialog,
+                    "job_status",
+                    f"Queued behind “{name}” (processing {bpct}%). "
+                    f"Waited {elapsed}s; starts when that job finishes.",
+                )
             else:
                 ui.set_text(
                     self.dialog,
                     "job_status",
-                    f"{status.title()}… {int(progress * 100)}%",
+                    f"{status.title()}… {int(progress * 100)}%" + (f" ({elapsed}s)" if elapsed else ""),
                 )
             return
         if status in ("complete", "completed"):
@@ -672,6 +725,12 @@ class MainDialog:
             ui.set_text(self.dialog, "job_status", "Cancelled.")
             return
         ui.set_text(self.dialog, "job_status", f"Failed: {job.get('error') or 'unknown error'}")
+
+    def _blocking_job(self, job: dict) -> dict | None:
+        for other in self.active_jobs:
+            if other.get("status") == "processing" and other.get("job_id") != job.get("job_id"):
+                return other
+        return None
 
     def _cancel_job(self) -> None:
         if not self.job_id:

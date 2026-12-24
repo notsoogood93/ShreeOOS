@@ -190,8 +190,15 @@ def create_dialog(ctx, title: str, width: int, height: int):
     return dialog, model
 
 
+def _model_instance(model, service):
+    control = model.createInstance(service)
+    if control is None:
+        raise RuntimeError(f"LibreOffice could not create {service}")
+    return control
+
+
 def add_label(model, name, text, x, y, w=120, h=12, bold=False, align=0):
-    control = model.createInstance("com.sun.star.awt.UnoControlLabelModel")
+    control = _model_instance(model, "com.sun.star.awt.UnoControlFixedTextModel")
     control.Name = name
     control.PositionX = x
     control.PositionY = y
@@ -207,7 +214,7 @@ def add_label(model, name, text, x, y, w=120, h=12, bold=False, align=0):
 
 
 def add_button(model, name, text, x, y, w=100, h=16):
-    control = model.createInstance("com.sun.star.awt.UnoControlButtonModel")
+    control = _model_instance(model, "com.sun.star.awt.UnoControlButtonModel")
     control.Name = name
     control.PositionX = x
     control.PositionY = y
@@ -220,7 +227,7 @@ def add_button(model, name, text, x, y, w=100, h=16):
 
 
 def add_checkbox(model, name, text, x, y, w=180, h=14, checked=False):
-    control = model.createInstance("com.sun.star.awt.UnoControlCheckBoxModel")
+    control = _model_instance(model, "com.sun.star.awt.UnoControlCheckBoxModel")
     control.Name = name
     control.PositionX = x
     control.PositionY = y
@@ -234,7 +241,7 @@ def add_checkbox(model, name, text, x, y, w=180, h=14, checked=False):
 
 
 def add_textfield(model, name, text, x, y, w=260, h=16, readonly=False):
-    control = model.createInstance("com.sun.star.awt.UnoControlEditModel")
+    control = _model_instance(model, "com.sun.star.awt.UnoControlEditModel")
     control.Name = name
     control.PositionX = x
     control.PositionY = y
@@ -248,7 +255,7 @@ def add_textfield(model, name, text, x, y, w=260, h=16, readonly=False):
 
 
 def add_number(model, name, value, x, y, w=60, h=16, decimals=0, minimum=6.0, maximum=72.0):
-    control = model.createInstance("com.sun.star.awt.UnoControlNumericFieldModel")
+    control = _model_instance(model, "com.sun.star.awt.UnoControlNumericFieldModel")
     control.Name = name
     control.PositionX = x
     control.PositionY = y
@@ -265,7 +272,7 @@ def add_number(model, name, value, x, y, w=60, h=16, decimals=0, minimum=6.0, ma
 
 
 def add_combo(model, name, items, x, y, w=180, h=16, text="", readonly=True):
-    control = model.createInstance("com.sun.star.awt.UnoControlComboBoxModel")
+    control = _model_instance(model, "com.sun.star.awt.UnoControlComboBoxModel")
     control.Name = name
     control.PositionX = x
     control.PositionY = y
@@ -286,7 +293,7 @@ def add_combo(model, name, items, x, y, w=180, h=16, text="", readonly=True):
 
 
 def add_listbox(model, name, items, x, y, w=300, h=100):
-    control = model.createInstance("com.sun.star.awt.UnoControlListBoxModel")
+    control = _model_instance(model, "com.sun.star.awt.UnoControlListBoxModel")
     control.Name = name
     control.PositionX = x
     control.PositionY = y
@@ -299,7 +306,7 @@ def add_listbox(model, name, items, x, y, w=300, h=100):
 
 
 def add_progress(model, name, x, y, w=300, h=12):
-    control = model.createInstance("com.sun.star.awt.UnoControlProgressBarModel")
+    control = _model_instance(model, "com.sun.star.awt.UnoControlProgressBarModel")
     control.Name = name
     control.PositionX = x
     control.PositionY = y
@@ -313,7 +320,7 @@ def add_progress(model, name, x, y, w=300, h=12):
 
 
 def add_group(model, name, text, x, y, w=320, h=100):
-    control = model.createInstance("com.sun.star.awt.UnoControlGroupBoxModel")
+    control = _model_instance(model, "com.sun.star.awt.UnoControlGroupBoxModel")
     control.Name = name
     control.PositionX = x
     control.PositionY = y
@@ -326,7 +333,7 @@ def add_group(model, name, text, x, y, w=320, h=100):
 
 
 def add_separator(model, name, x, y, w=300):
-    control = model.createInstance("com.sun.star.awt.UnoControlFixedLineModel")
+    control = _model_instance(model, "com.sun.star.awt.UnoControlFixedLineModel")
     control.Name = name
     control.PositionX = x
     control.PositionY = y

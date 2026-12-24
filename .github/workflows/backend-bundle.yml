@@ -1,0 +1,58 @@
+name: Backend bundle
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to attach the backend zip to
+        required: true
+        default: writer-v0.1.5
+      ref:
+        description: Git ref to package (main is fine; it must match the tag's backend)
+        required: true
+        default: main
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Package backend
+        run: |
+          set -euo pipefail
+          rm -rf pkg shreeoos-backend.zip shreeoos-backend.zip.sha256
+          mkdir -p pkg
+          cp -R backend pkg/backend
+          find pkg/backend -type d -name __pycache__ -prune -exec rm -rf {} +
+          rm -rf pkg/backend/tests pkg/backend/.pytest_cache pkg/backend/.ruff_cache
+          cp packaging/windows/Setup-Backend.ps1 pkg/Setup-Backend.ps1
+          cp packaging/windows/Start-Backend.cmd pkg/Start-Backend.cmd
+          cp packaging/windows/README-BACKEND.txt pkg/README-BACKEND.txt
+          (cd pkg && zip -r ../shreeoos-backend.zip .)
+          sha256sum shreeoos-backend.zip > shreeoos-backend.zip.sha256
+
+      - name: Verify bundle contents
+        run: |
+          set -euo pipefail
+          unzip -l shreeoos-backend.zip | grep -q 'backend/main.py'
+          unzip -l shreeoos-backend.zip | grep -q 'backend/services/model_download_service.py'
+          unzip -l shreeoos-backend.zip | grep -q 'Setup-Backend.ps1'
+          unzip -l shreeoos-backend.zip | grep -q 'backend/requirements-model.txt'
+          ! unzip -l shreeoos-backend.zip | grep -q '__pycache__'
+
+      - name: Publish backend bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release upload "$RELEASE_TAG" \
+            shreeoos-backend.zip \
+            shreeoos-backend.zip.sha256 \
+            --clobber

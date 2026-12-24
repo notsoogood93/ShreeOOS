@@ -51,3 +51,19 @@ def test_compressed_audio_does_not_call_ffprobe(tmp_path, monkeypatch):
     assert result.language == "sa"
     assert result.duration_seconds == 0.5
     assert result.segments[0].text == "नमः"
+
+
+def test_pyav_19_is_reported_as_incompatible(monkeypatch):
+    monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace())
+    monkeypatch.setitem(sys.modules, "av", types.SimpleNamespace(__version__="19.1.0"))
+    ok, reason = transcription_engine.WhisperTranscriptionEngine().is_available()
+    assert ok is False
+    assert "PyAV 19" in reason
+    assert "av<19" in reason
+
+
+def test_pyav_18_is_accepted(monkeypatch):
+    monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace())
+    monkeypatch.setitem(sys.modules, "av", types.SimpleNamespace(__version__="18.1.1"))
+    ok, _ = transcription_engine.WhisperTranscriptionEngine().is_available()
+    assert ok is True

@@ -24,8 +24,22 @@ Push-Location $backend
 try {
     $launcher = Get-Command py -ErrorAction SilentlyContinue
     if ($launcher) {
-        Write-Host "Creating .venv with the Python launcher..."
-        & py -3 -m venv .venv
+        # Prefer a version with published faster-whisper/ctranslate2 wheels.
+        # The py launcher may otherwise select a very new Python for which the
+        # native wheels do not exist yet.
+        $pyArg = $null
+        foreach ($candidate in @("-3.12", "-3.11", "-3.10", "-3")) {
+            & py $candidate -c "import sys" 2>$null
+            if ($LASTEXITCODE -eq 0) {
+                $pyArg = $candidate
+                break
+            }
+        }
+        if (-not $pyArg) {
+            throw "The Python launcher found no Python 3.10-3.12. Install 64-bit Python 3.12 from python.org."
+        }
+        Write-Host "Creating .venv with py $pyArg..."
+        & py $pyArg -m venv .venv
     } else {
         $python = Get-Command python -ErrorAction SilentlyContinue
         if (-not $python) {
@@ -41,6 +55,13 @@ try {
     $venvPython = Join-Path $backend ".venv\Scripts\python.exe"
     if (-not (Test-Path $venvPython)) {
         throw "The virtual environment was created without python.exe. Delete $backend\.venv and retry."
+    }
+
+    $pyVersion = & $venvPython -c "import sys; print(str(sys.version_info[0]) + '.' + str(sys.version_info[1]))"
+    Write-Host "Using Python $pyVersion"
+    if ($pyVersion -eq "3.13" -or $pyVersion -eq "3.14") {
+        Write-Host "WARNING: faster-whisper/ctranslate2 may not publish wheels for Python $pyVersion." -ForegroundColor Yellow
+        Write-Host "If pip fails, install Python 3.12 from python.org and rerun this script."
     }
 
     Write-Host "Installing backend dependencies..."

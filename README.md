@@ -46,7 +46,7 @@ no internet required after install. User audio never leaves the machine.
   - Auto-starts an **installed** backend; one-click model download when the
     selected model is missing; still loopback-only and telemetry-free
   - Loopback-only HTTP, no telemetry; 127 tests run without LibreOffice
-- Verified in-sandbox: 17 backend pytest tests; 127 Writer-extension tests;
+- Verified in-sandbox: 18 backend pytest tests; 127 Writer-extension tests;
   `tsc` and `vite build` clean; full HTTP stack (health → metadata → waveform →
   206 range streams → transcribe → transcript) exercised end-to-end.
 

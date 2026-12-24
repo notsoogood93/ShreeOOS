@@ -113,3 +113,28 @@ def test_failed_job_surfaces_message(tmp_path, monkeypatch):
         assert job["status"] == "failed"
         assert job["error"] == "broken engine test"
         assert "Traceback" not in str(job["error"])
+
+
+def test_restart_requeues_interrupted_jobs(wav, monkeypatch):
+    from database import get_conn
+
+    monkeypatch.setattr(transcription_service, "_queue", [])
+    with TestClient(app) as client:
+        resp = client.post("/api/v1/transcribe/", json={"audio_path": str(wav)})
+        assert resp.status_code == 201
+        job_id = resp.json()["job_id"]
+
+    # Simulate a process that died after claiming the job.
+    with get_conn() as conn:
+        conn.execute(
+            "UPDATE transcription_jobs SET status = 'processing', progress = 0.4 WHERE id = ?",
+            (job_id,),
+        )
+
+    count = transcription_service.resume_pending_jobs()
+    assert count >= 1
+    assert job_id in transcription_service._queue
+    assert transcription_service.get_job(job_id)["status"] == "queued"
+    transcription_service._queue.remove(job_id)
+    transcription_service.process_now(job_id)
+    assert transcription_service.get_job(job_id)["status"] == "complete"

@@ -479,6 +479,33 @@ def get_transcript(job_id: str) -> dict | None:
     }
 
 
+def resume_pending_jobs() -> int:
+    """Re-queue jobs left queued/processing when the backend was last stopped.
+
+    The in-memory ``_queue`` is lost on restart. Without this, a job created just
+    before a shutdown stays "queued" forever even though the worker is running.
+    """
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT id FROM transcription_jobs "
+            "WHERE status IN ('queued', 'processing') ORDER BY created_at ASC"
+        ).fetchall()
+        ids = [row[0] for row in rows]
+        for job_id in ids:
+            conn.execute(
+                "UPDATE transcription_jobs SET status = 'queued', progress = 0.0, "
+                "error = NULL, updated_at = ? WHERE id = ?",
+                (_now_iso(), job_id),
+            )
+    with _queue_lock:
+        for job_id in ids:
+            if job_id not in _queue:
+                _queue.append(job_id)
+    if ids:
+        logger.info("Resumed %d pending transcription job(s)", len(ids))
+    return len(ids)
+
+
 def start_worker() -> None:
     """Start the single-job background worker. Idempotent."""
     global _worker_thread, _worker_started
@@ -488,6 +515,8 @@ def start_worker() -> None:
         logger.info("Background worker disabled (SHREEOOS_DISABLE_WORKER)")
         _worker_started = True
         return
+
+    resume_pending_jobs()
 
     def loop() -> None:
         while True:

@@ -15,6 +15,7 @@ import traceback
 import unohelper
 from com.sun.star.view import XSelectionChangeListener
 
+from . import __version__
 from . import uno_ui as ui
 from .api_client import ApiClient
 from .backend_launcher import ensure_backend
@@ -159,7 +160,7 @@ class MainDialog:
 
     # ------------------------------------------------------------------ UI
     def _build(self, model) -> None:
-        ui.add_label(model, "heading", "ShreeOOS Writer", 10, 8, 460, 14, bold=True)
+        ui.add_label(model, "heading", f"ShreeOOS Writer {__version__}", 10, 8, 460, 14, bold=True)
         ui.add_label(model, "connection", "Backend: checking…", 10, 24, 460, 12)
 
         ui.add_group(model, "g_jobs", "Completed transcriptions", 8, 40, 466, 126)

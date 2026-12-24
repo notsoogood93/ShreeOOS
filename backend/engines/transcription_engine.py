@@ -174,8 +174,6 @@ class WhisperTranscriptionEngine(TranscriptionEngine):
     ) -> TranscriptionResult:
         from faster_whisper import WhisperModel
 
-        from engines.audio_engine import get_metadata
-
         ok, reason = self.is_available()
         if not ok:
             raise EngineUnavailableError(reason)
@@ -191,7 +189,6 @@ class WhisperTranscriptionEngine(TranscriptionEngine):
                 "(tiny, base, small, medium, large-v3) for Marathi, Sanskrit, or other languages."
             )
 
-        duration = get_metadata(audio_path)["duration_seconds"]
         model = WhisperModel(str(self._model_dir(model_size)), device="cpu", compute_type="int8")
         segments_iter, info = model.transcribe(
             audio_path,
@@ -200,6 +197,10 @@ class WhisperTranscriptionEngine(TranscriptionEngine):
             word_timestamps=True,
             beam_size=5,
         )
+        # faster-whisper decodes through PyAV, so MP3/M4A do not need system
+        # ffmpeg for transcription. Do not call the ffprobe-based metadata
+        # helper here; it would reject valid files on machines without ffmpeg.
+        duration = float(getattr(info, "duration", 0.0) or 0.0)
 
         segments: list[Segment] = []
         words: list[Word] = []

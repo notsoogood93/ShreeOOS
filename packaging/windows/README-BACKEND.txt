@@ -38,7 +38,8 @@ If the panel still says "not installed":
       SHREEOOS_BACKEND_CMD="%LOCALAPPDATA%\ShreeOOS\backend\.venv\Scripts\python.exe" -m uvicorn main:app --host 127.0.0.1 --port 8765
 
 Audio formats:
-  WAV works without extra tools. MP3/M4A/FLAC need ffmpeg on PATH
-  (winget install Gyan.FFmpeg).
+  WAV works without extra tools. MP3/M4A/FLAC transcription decodes through
+  faster-whisper's bundled PyAV. System ffmpeg is optional (waveform/metadata
+  previews and some conversions); install it with: winget install Gyan.FFmpeg
 
 Everything stays on this PC. The backend only listens on 127.0.0.1.

@@ -38,7 +38,7 @@ from .document_ops import (
     transliterate_selection,
     word_range,
 )
-from .errors import NotFoundError, OfflineError, ShreeOOSError
+from .errors import ConflictError, NotFoundError, OfflineError, ShreeOOSError
 from .fonts import font_choices, font_family_name, install_font_file
 from .formatting import LANGUAGES, format_timestamp, language_label
 from .layout import InsertOptions
@@ -144,6 +144,7 @@ class MainDialog:
         self._silent_offset = 0.0
         self._model_download_stop = threading.Event()
         self._model_download_thread: threading.Thread | None = None
+        self._last_job_status = ""
 
         self.dialog, model = ui.create_dialog(ctx, "ShreeOOS Writer", 486, 632)
         self._build(model)
@@ -402,7 +403,17 @@ class MainDialog:
             except Exception:
                 pass
         ui.set_text(self.dialog, "connection", f"Backend: connected ({len(self.jobs)} completed)")
-        ui.set_text(self.dialog, "job_status", "Select a completed transcription, or start a new one.")
+        if self.job_id and self._last_job_status not in ("complete", "completed", "failed", "cancelled"):
+            # Refresh is also a status check for the current job.
+            self._run(
+                lambda: self.api.get_job(self.job_id),
+                self._on_job_update,
+                lambda exc: ui.set_text(
+                    self.dialog, "job_status", f"Could not read job status: {getattr(exc, 'message', exc)}"
+                ),
+            )
+        else:
+            ui.set_text(self.dialog, "job_status", "Select a completed transcription, or start a new one.")
 
     def _on_api_error(self, exc: Exception) -> None:
         message = getattr(exc, "message", str(exc))
@@ -595,6 +606,7 @@ class MainDialog:
         if not self.job_id:
             ui.set_text(self.dialog, "job_status", "The backend did not return a job id.")
             return
+        self._last_job_status = "queued"
         ui.set_text(self.dialog, "job_status", "Queued. Waiting for the worker…")
         self._start_polling(self.job_id)
 
@@ -623,6 +635,7 @@ class MainDialog:
 
     def _on_job_update(self, job: dict) -> None:
         status = job.get("status", "")
+        self._last_job_status = status
         progress = float(job.get("progress", 0.0) or 0.0)
         if progress > 1.0:
             progress /= 100.0
@@ -652,8 +665,20 @@ class MainDialog:
         self._run(
             lambda: self.api.cancel_job(self.job_id),
             lambda job: ui.set_text(self.dialog, "job_status", f"Job {job.get('status')}."),
-            self._show_error,
+            self._on_cancel_error,
         )
+
+    def _on_cancel_error(self, exc: Exception) -> None:
+        if isinstance(exc, ConflictError):
+            # The job already reached a terminal state. Show that state (and
+            # the backend's error) instead of a misleading modal.
+            self._run(
+                lambda: self.api.get_job(self.job_id),
+                self._on_job_update,
+                self._show_error,
+            )
+            return
+        self._show_error(exc)
 
     def _open_transcript_file(self) -> None:
         path = ui.pick_file(self.ctx, self.dialog.getPeer(), "Open transcript", ui.TRANSCRIPT_FILTERS)

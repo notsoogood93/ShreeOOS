@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 import traceback
 
 import unohelper
@@ -127,6 +128,7 @@ class Timer:
         self._stop = threading.Event()
         self._lock = threading.Lock()
         self._pending = False
+        self._pending_since = 0.0
         self._async = None
         self._listener = None
         self._thread = None
@@ -149,19 +151,28 @@ class Timer:
 
     def _run(self):
         while not self._stop.wait(self.interval):
+            now = time.monotonic()
             with self._lock:
-                if self._pending:
+                # AsyncCallback delivery can be dropped while the office is
+                # busy with a long native operation. Do not let one lost
+                # callback freeze the panel forever: retry after a short grace
+                # period instead of waiting for a callback that never comes.
+                if self._pending and now - self._pending_since < max(2.0, self.interval * 4):
                     continue
                 self._pending = True
+                self._pending_since = now
             try:
                 self._async.addCallback(self._listener, None)
             except Exception:
                 with self._lock:
                     self._pending = False
+        self._pending_since = 0.0
 
     def _notify(self):
         with self._lock:
             self._pending = False
+            self._pending_since = 0.0
+        self._pending_since = 0.0
         if self._stop.is_set():
             return
         try:

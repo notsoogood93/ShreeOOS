@@ -145,6 +145,7 @@ class MainDialog:
         self._model_download_stop = threading.Event()
         self._model_download_thread: threading.Thread | None = None
         self._last_job_status = ""
+        self._job_started = 0.0
 
         self.dialog, model = ui.create_dialog(ctx, "ShreeOOS Writer", 486, 632)
         self._build(model)
@@ -607,6 +608,7 @@ class MainDialog:
             ui.set_text(self.dialog, "job_status", "The backend did not return a job id.")
             return
         self._last_job_status = "queued"
+        self._job_started = time.monotonic()
         ui.set_text(self.dialog, "job_status", "Queued. Waiting for the worker…")
         self._start_polling(self.job_id)
 
@@ -642,7 +644,19 @@ class MainDialog:
         progress = max(0.0, min(progress, 1.0))
         ui.set_progress(self.dialog, "progress", progress)
         if status in ("queued", "processing"):
-            ui.set_text(self.dialog, "job_status", f"{status.title()}… {int(progress * 100)}%")
+            elapsed = int(max(0.0, time.monotonic() - getattr(self, "_job_started", 0.0)))
+            if status == "processing" and elapsed:
+                ui.set_text(
+                    self.dialog,
+                    "job_status",
+                    f"Processing… {int(progress * 100)}% ({elapsed}s; CPU may take several minutes)",
+                )
+            else:
+                ui.set_text(
+                    self.dialog,
+                    "job_status",
+                    f"{status.title()}… {int(progress * 100)}%",
+                )
             return
         if status in ("complete", "completed"):
             ui.set_progress(self.dialog, "progress", 1.0)

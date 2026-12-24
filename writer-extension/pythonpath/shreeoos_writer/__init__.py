@@ -7,6 +7,6 @@ UNO-facing code is isolated in :mod:`shreeoos_writer.dialogs`,
 :mod:`shreeoos_writer.document_ops` and :mod:`shreeoos_writer.player`.
 """
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"
 APP_NAME = "ShreeOOS Writer"
 EXTENSION_ID = "org.shreeoos.writer"

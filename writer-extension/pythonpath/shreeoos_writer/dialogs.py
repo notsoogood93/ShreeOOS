@@ -146,7 +146,7 @@ class MainDialog:
 
     # ------------------------------------------------------------------ UI
     def _build(self, model) -> None:
-        ui.add_label(model, "title", "ShreeOOS Writer", 10, 8, 460, 14, bold=True)
+        ui.add_label(model, "heading", "ShreeOOS Writer", 10, 8, 460, 14, bold=True)
         ui.add_label(model, "connection", "Backend: checking…", 10, 24, 460, 12)
 
         ui.add_group(model, "g_jobs", "Completed transcriptions", 8, 40, 466, 126)

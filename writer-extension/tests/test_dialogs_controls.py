@@ -92,3 +92,10 @@ def test_no_uno_import_at_module_scope_in_pure_modules():
             continue
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"^\s*import uno\b|^\s*from com\.sun\.star", text, re.M), path
+
+
+def test_control_names_are_unique():
+    source = SOURCE.read_text(encoding="utf-8")
+    names = re.findall(r'ui\.add_\w+\(\s*model,\s*"([^"]+)"', source)
+    duplicates = sorted({name for name in names if names.count(name) > 1})
+    assert not duplicates, f"duplicate dialog control names: {duplicates}"

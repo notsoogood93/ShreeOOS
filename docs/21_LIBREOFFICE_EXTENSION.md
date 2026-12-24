@@ -648,6 +648,7 @@ release ticket. Any failure blocks release.
 | 1.0 | 2026-12-24 | ShreeOOS engineering | Addendum created: ADRs, architecture, requirements, packaging, test strategy, manual gate |
 | 1.1 | 2026-12-24 | ShreeOOS engineering | Backend auto-start and one-time, backend-owned model download (ADR-EXT-008); amended §1.2 non-goals; added download endpoints and acceptance steps |
 | 1.2 | 2026-12-24 | ShreeOOS engineering | Explicitly closeable dialogs (title-bar X), version in the panel heading, and restart recovery for queued/processing jobs |
+| 1.3 | 2026-12-24 | ShreeOOS engineering | Whisper transcription no longer calls ffprobe for duration (compressed audio decodes via PyAV); Cancel/Refresh recover the real terminal job status instead of a stale “Queued” label |
 
 ---
 

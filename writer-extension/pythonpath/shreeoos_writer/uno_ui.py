@@ -359,14 +359,32 @@ def on_close(dialog, callback):
 
 def text(dialog, name) -> str:
     try:
-        return str(dialog.getControl(name).getText() or "")
+        control = dialog.getControl(name)
     except Exception:
         return ""
+    try:
+        return str(control.getText() or "")
+    except Exception:
+        try:
+            return str(control.getLabel() or "")
+        except Exception:
+            return ""
 
 
 def set_text(dialog, name, value: str) -> None:
+    text_value = str(value or "")
     try:
-        dialog.getControl(name).setText(str(value or ""))
+        control = dialog.getControl(name)
+    except Exception:
+        return
+    try:
+        control.setText(text_value)
+        return
+    except Exception:
+        pass
+    # Buttons are XButton (Label), not XTextComponent (Text).
+    try:
+        control.setLabel(text_value)
     except Exception:
         pass
 
@@ -401,8 +419,26 @@ def set_number(dialog, name, value: float) -> None:
 
 def selected_index(dialog, name) -> int:
     try:
-        selected = dialog.getControl(name).getSelectedItems()
-        return int(selected[0]) if selected else -1
+        control = dialog.getControl(name)
+    except Exception:
+        return -1
+    # ListBox and ComboBox expose slightly different selection APIs.
+    try:
+        position = int(control.getSelectedItemPos())
+        if position >= 0:
+            return position
+    except Exception:
+        pass
+    try:
+        selected = control.getSelectedItems()
+        if selected:
+            return int(selected[0])
+    except Exception:
+        pass
+    try:
+        text = str(control.getText() or "")
+        items = tuple(control.getItems() or control.getStringItemList() or ())
+        return items.index(text) if text in items else -1
     except Exception:
         return -1
 

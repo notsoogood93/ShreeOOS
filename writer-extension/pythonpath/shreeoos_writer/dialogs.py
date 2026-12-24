@@ -489,11 +489,14 @@ class MainDialog:
     def _on_job_update(self, job: dict) -> None:
         status = job.get("status", "")
         progress = float(job.get("progress", 0.0) or 0.0)
+        if progress > 1.0:
+            progress /= 100.0
+        progress = max(0.0, min(progress, 1.0))
         ui.set_progress(self.dialog, "progress", progress)
         if status in ("queued", "processing"):
             ui.set_text(self.dialog, "job_status", f"{status.title()}… {int(progress * 100)}%")
             return
-        if status == "complete":
+        if status in ("complete", "completed"):
             ui.set_progress(self.dialog, "progress", 1.0)
             ui.set_text(self.dialog, "job_status", "Complete. Loading transcript…")
             self.audio_path = job.get("audio_path", self.audio_path)

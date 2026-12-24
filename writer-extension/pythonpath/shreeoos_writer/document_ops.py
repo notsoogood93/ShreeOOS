@@ -441,7 +441,18 @@ def latest_block(doc) -> dict | None:
 
 
 def _compare(text):
-    return uno.queryInterface(XTextRangeCompare, text)
+    """Return an XTextRangeCompare for ``text``.
+
+    In Python-UNO the Text object exposes all of its interfaces directly, so a
+    call to ``compareRegionStarts`` works without a queryInterface() dance. The
+    explicit fallback keeps this working if a build returns a narrower proxy.
+    """
+    if hasattr(text, "compareRegionStarts"):
+        return text
+    try:
+        return text.queryInterface(XTextRangeCompare)
+    except Exception:
+        return text
 
 
 def _bookmark_anchor(doc, name: str):

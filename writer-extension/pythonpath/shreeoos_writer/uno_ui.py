@@ -7,7 +7,6 @@ import threading
 import time
 import traceback
 
-import uno
 import unohelper
 from com.sun.star.awt import XActionListener, XCallback, XItemListener, XTextListener, XTopWindowListener
 from com.sun.star.awt.MessageBoxButtons import BUTTONS_OK
@@ -276,15 +275,13 @@ def toolkit(ctx):
 
 
 def refresh(dialog) -> None:
-    """Ask the dialog peer to repaint after a model-only text change."""
+    """Ask the dialog peer to repaint after a model-only text change.
+
+    XWindowPeer.invalidate takes an InvalidateStyle flag, not a Rectangle:
+    passing a struct raises CannotConvertException before anything is painted.
+    """
     try:
-        size = dialog.getPosSize()
-        rect = uno.createUnoStruct("com.sun.star.awt.Rectangle")
-        rect.X = 0
-        rect.Y = 0
-        rect.Width = size.Width
-        rect.Height = size.Height
-        dialog.getPeer().invalidate(rect)
+        dialog.getPeer().invalidate(0)
     except Exception:
         diag.exception("ui.refresh")
 
@@ -605,8 +602,9 @@ def selected_index(dialog, name) -> int:
 def set_items(dialog, name, items) -> None:
     try:
         dialog.getControl(name).setStringItemList(tuple(items))
+        refresh(dialog)
     except Exception:
-        pass
+        diag.exception("ui.set_items")
 
 
 def set_progress(dialog, name, fraction: float) -> None:

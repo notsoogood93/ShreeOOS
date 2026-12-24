@@ -235,3 +235,26 @@ def test_queued_job_names_the_job_blocking_it(monkeypatch):
     assert message.startswith("Queued behind")
     assert "16.Sept 07 2016.mp3" in message
     assert "processing 21%" in message
+
+
+def test_refresh_invalidates_with_a_style_flag(monkeypatch):
+    # XWindowPeer.invalidate(short) takes a style flag, not a Rectangle.
+    # Passing a struct raised CannotConvertException on every repaint.
+    _fake_uno(monkeypatch)
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parent.parent))
+    import shreeoos_writer.uno_ui as ui
+
+    class Peer:
+        flags = None
+
+        def invalidate(self, flags):
+            self.flags = flags
+
+    peer = Peer()
+
+    class Dialog:
+        def getPeer(self):
+            return peer
+
+    ui.refresh(Dialog())
+    assert peer.flags == 0

@@ -600,11 +600,20 @@ def selected_index(dialog, name) -> int:
 
 
 def set_items(dialog, name, items) -> None:
+    values = tuple(str(item) for item in items)
     try:
-        dialog.getControl(name).setStringItemList(tuple(items))
+        # The list box model owns StringItemList; the control's XListBox may
+        # not expose setStringItemList on every LibreOffice build.
+        dialog.getModel().getByName(name).StringItemList = values
+        refresh(dialog)
+        return
+    except Exception:
+        diag.exception("ui.set_items.model")
+    try:
+        dialog.getControl(name).setStringItemList(values)
         refresh(dialog)
     except Exception:
-        diag.exception("ui.set_items")
+        diag.exception("ui.set_items.control")
 
 
 def set_progress(dialog, name, fraction: float) -> None:

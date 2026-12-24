@@ -258,3 +258,27 @@ def test_refresh_invalidates_with_a_style_flag(monkeypatch):
 
     ui.refresh(Dialog())
     assert peer.flags == 0
+
+
+def test_set_items_updates_the_listbox_model(monkeypatch):
+    _fake_uno(monkeypatch)
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parent.parent))
+    import shreeoos_writer.uno_ui as ui
+
+    class Model:
+        StringItemList = ()
+
+    model = Model()
+
+    class Dialog:
+        def getModel(self):
+            return self
+
+        def getByName(self, name):
+            return model
+
+        def getPeer(self):
+            raise RuntimeError("not visible in this test")
+
+    ui.set_items(Dialog(), "jobs", ["first", "second"])
+    assert model.StringItemList == ("first", "second")

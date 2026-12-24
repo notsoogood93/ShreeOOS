@@ -60,6 +60,9 @@ def main():
         number = dialog.getControl("size").getModel()
         assert number.ValueMin == 6.0
         assert number.ValueMax == 72.0
+        ui.set_items(dialog, "jobs", ("16.Sept 07 2016.mp3  —  English, small",))
+        assert dialog.getControl("jobs").getItemCount() == 1
+        assert "16.Sept" in dialog.getControl("jobs").getItem(0)
     finally:
         dialog.dispose()
 

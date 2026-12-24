@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 import traceback
@@ -122,9 +123,12 @@ class Timer:
     main thread; a small daemon thread supplies the delay between posts.
     """
 
-    def __init__(self, ctx, interval_ms: int, callback):
+    def __init__(self, ctx, interval_ms: int, callback, window=None):
         self.interval = max(0.05, float(interval_ms) / 1000.0)
         self.callback = callback
+        self.window = window
+        self._hwnd = None
+        self._hwnd_probed = False
         self._stop = threading.Event()
         self._lock = threading.Lock()
         self._pending = False
@@ -141,6 +145,49 @@ class Timer:
             self._async = None
             self._listener = None
             self._thread = None
+
+    def _native_wake(self):
+        """Post a no-op Win32 message so an idle LibreOffice pumps its queue.
+
+        AsyncCallback only runs when the office's event loop wakes. A modeless
+        panel with no clicks or keystrokes can stay idle for minutes, so the
+        callback sits in the queue even though the backend is progressing.
+        PostMessage(WM_NULL) to the dialog's own HWND is enough to wake it.
+        """
+        if os.name != "nt" or self.window is None:
+            return
+        if not self._hwnd_probed:
+            self._hwnd_probed = True
+            try:
+                peer = self.window.getPeer()
+                if peer is not None:
+                    try:
+                        import uno
+
+                        peer = peer.queryInterface(
+                            uno.getTypeByName("com.sun.star.awt.XSystemDependentWindowPeer")
+                        )
+                    except Exception:
+                        pass
+                    handle = peer.getWindowHandle(b"", 1) if peer is not None else 0
+                    self._hwnd = int(handle) if handle else None
+            except Exception:
+                self._hwnd = None
+        if not self._hwnd:
+            return
+        try:
+            import ctypes
+
+            user32 = ctypes.windll.user32
+            hwnd = ctypes.c_void_p(self._hwnd & 0xFFFFFFFFFFFFFFFF)
+            user32.PostMessageW(hwnd, 0, 0, 0)
+            # PostMessage wakes an idle GetMessage loop, but a synchronous
+            # WM_NULL also makes the main thread drain the callback that was
+            # just queued, even if it was about to go back to sleep.
+            result = ctypes.c_size_t()
+            user32.SendMessageTimeoutW(hwnd, 0, 0, 0, 0x0002 | 0x0001, 100, ctypes.byref(result))
+        except Exception:
+            pass
 
     def start(self):
         if self._thread is not None and not self._thread.is_alive():
@@ -163,6 +210,7 @@ class Timer:
                 self._pending_since = now
             try:
                 self._async.addCallback(self._listener, None)
+                self._native_wake()
             except Exception:
                 with self._lock:
                     self._pending = False
@@ -182,6 +230,7 @@ class Timer:
             self._pending_since = 0.0
         try:
             self._async.addCallback(self._listener, None)
+            self._native_wake()
         except Exception:
             pass
 

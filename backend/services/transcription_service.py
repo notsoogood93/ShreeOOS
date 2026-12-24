@@ -91,7 +91,10 @@ def _normalise_language(language: str | None) -> str:
     # codes in its tokenizer. Keep the validation deliberately simple and
     # reject anything that is not a plausible code.
     if not (2 <= len(lang) <= 3 and lang.isalpha()):
-        raise ValueError(f"Invalid language code '{language}'. Use 'auto' or an ISO code such as 'mr' or 'sa'.")
+        raise ValueError(
+            f"Invalid language code '{language}'. Use 'auto' or an ISO code "
+            "such as 'mr' or 'sa'."
+        )
     return lang
 
 

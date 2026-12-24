@@ -28,7 +28,8 @@ jobs:
   writer-extension:
     # The extension is pure stdlib + UNO. CI can test everything except real
     # Writer/UNO execution; the manual gate is documented in docs/21.
-    runs-on: ubuntu-latest
+    # Pin 24.04: ubuntu-latest is 26.04, which has no Python 3.9 build.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:

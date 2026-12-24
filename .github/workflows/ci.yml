@@ -25,6 +25,40 @@ jobs:
         working-directory: backend
         run: .venv/bin/python -m pytest -q
 
+  writer-extension:
+    # The extension is pure stdlib + UNO. CI can test everything except real
+    # Writer/UNO execution; the manual gate is documented in docs/21.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.11"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install test deps
+        run: python -m pip install pytest ruff==0.17.8
+      - name: Tests (no LibreOffice)
+        env:
+          PYTHONPATH: writer-extension/pythonpath
+        run: python -m pytest writer-extension/tests -q
+      - name: Ruff lint
+        run: ruff check writer-extension --config writer-extension/pyproject.toml
+      - name: Ruff format check
+        run: ruff format --check writer-extension --config writer-extension/pyproject.toml
+      - name: Build .oxt
+        if: matrix.python-version == '3.11'
+        run: python writer-extension/build.py
+      - name: Upload .oxt
+        if: matrix.python-version == '3.11'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shreeoos-writer.oxt
+          path: writer-extension/dist/shreeoos-writer.oxt
+          if-no-files-found: error
+
   frontend:
     runs-on: ubuntu-latest
     steps:

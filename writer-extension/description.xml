@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<description xmlns="http://openoffice.org/extensions/description/2006"
+             xmlns:d="http://openoffice.org/extensions/description/2006"
+             xmlns:lo="http://libreoffice.org/extensions/description/2011"
+             xmlns:xlink="http://www.w3.org/1999/xlink">
+
+  <identifier value="org.shreeoos.writer"/>
+  <version value="0.1.0"/>
+
+  <dependencies>
+    <!-- Python 3.8+ is required (LibreOffice 7.2 was the first release with
+         a bundled Python 3.8). The extension uses only the standard library
+         plus UNO, so no pip install is needed. -->
+    <lo:LibreOffice-minimal-version value="7.2" d:name="LibreOffice 7.2"/>
+    <OpenOffice.org-minimal-version value="4.1" d:name="LibreOffice 4.1 (OOo API 4.1)"/>
+  </dependencies>
+
+  <display-name>
+    <name lang="en-US">ShreeOOS Writer</name>
+    <name lang="mr">श्रीओओएस रायटर</name>
+  </display-name>
+
+  <extension-description>
+    <src xlink:href="description/desc_en.txt" lang="en-US"/>
+  </extension-description>
+
+  <icon>
+    <default xlink:href="icons/icon.png"/>
+  </icon>
+
+  <publisher>
+    <name xlink:href="https://github.com/notsoogood93/ShreeOOS" lang="en-US">ShreeOOS</name>
+  </publisher>
+
+  <release-notes>
+    <src xlink:href="README.md" lang="en-US"/>
+  </release-notes>
+
+</description>

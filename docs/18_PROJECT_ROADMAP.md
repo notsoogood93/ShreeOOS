@@ -30,6 +30,7 @@ This roadmap is guidance, not gospel. Sequencing may shift as real implementatio
 | v0.3 | First Transcript | Phase 2: transcription pipeline functional |
 | v0.5 | Proofing Alpha | Phase 3: synced editor, editing, autosave |
 | v0.7 | Export Beta | Phase 4: DOCX export with full Unicode fidelity |
+| v0.8 | Writer Add-on | Document 21 addendum: LibreOffice Writer extension (transcribe, insert, highlight, fonts, conversion, export) |
 | v0.9 | Release Candidate | Phase 5: hardening, tests, security/privacy audit |
 | v1.0 | General Availability | Phase 6 complete, packaged installer, Master Checklist passed |
 | v1.1+ | Post-GA | Secondary goals: batch processing, additional export formats, plugin system |
@@ -157,6 +158,29 @@ This roadmap is guidance, not gospel. Sequencing may shift as real implementatio
 
 ---
 
+### Milestone 7 (Addendum): LibreOffice Writer Extension — v0.8
+
+**Target window:** Parallel to Milestones 3–5; governed by `21_LIBREOFFICE_EXTENSION.md`.
+
+**Scope:**
+- Python UNO `.oxt` with a Writer menu, toolbar, and modeless panel
+- Transcription jobs via the existing loopback API, plus direct transcript-file import
+- Document insertion with Document 11 options; segment bookmarks + `ShreeOOS.Transcripts`
+- Playback highlighting and click-to-seek (UNO media → external player → silent review)
+- User font installation, script-aware font stacks, document font embedding
+- Kruti Dev/DevLys legacy conversion and IAST/ITRANS/HK transliteration
+- ODT/DOCX/PDF/HTML/SRT/VTT/JSON/TXT export
+- Package build, manifest/XCU validation, pure-logic test suite
+
+**Exit criteria:**
+- All §8 automated tests pass without LibreOffice
+- `python3 writer-extension/build.py` produces a manifest-complete `.oxt`
+- The §12 manual Writer gate passes on Windows 10/11 and Linux
+- Firewall-blocked run shows no outbound traffic
+- Document 21 §13 checklist signed off
+
+---
+
 ### Post-GA: v1.1 and Beyond
 
 These are explicitly **not** part of the v1.0 critical path. Pulling any of these forward into an earlier milestone must go through the ADR process (Document 17) since it risks delaying the core offline/privacy/transcription/proofing/export loop that defines v1.0.
@@ -165,7 +189,7 @@ These are explicitly **not** part of the v1.0 critical path. Pulling any of thes
 |---------|------------------------|
 | Speaker diarization | Explicit non-goal for v1 per `01_PROJECT_OVERVIEW.md` |
 | Batch transcription of multiple files | Secondary goal; depends on stable single-file pipeline first |
-| Additional export formats (SRT, VTT, plain text with timing) | Export Engine architected to be extensible; adding formats is lower-risk post-GA |
+| Additional export formats (SRT, VTT, plain text with timing) | Delivered early by the Document 21 Writer addendum; the desktop export engine remains extensible |
 | Plugin architecture | Requires a stable, proven core before an extension API is frozen |
 | Linux/macOS packaging | Windows-first per technology stack rationale; architecture should already accommodate this, but packaging work is deferred |
 | User-initiated update checker | Explicitly deferred in `16_DEPLOYMENT_GUIDE.md` to v1.1 |
@@ -195,6 +219,9 @@ Milestone 5 (Hardening — depends on full feature set existing to test against)
         │
         ▼
 Milestone 6 (GA)
+
+Parallel addendum track (not on the v1.0 critical path):
+Document 21 (Writer extension) → v0.8 → manual Writer gate
 ```
 
 No milestone should begin substantive work before its predecessor's exit criteria are met. Partial parallelization is acceptable for genuinely independent work (e.g., UI/UX polish per `12_UI_UX_GUIDELINES.md` can proceed alongside Milestone 2 backend work), but the core chain above is strictly sequential because each stage's data model depends on the previous stage's output being real and stable.

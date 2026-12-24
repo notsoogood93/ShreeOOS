@@ -150,12 +150,34 @@ These tasks are recorded for continuity but are explicitly out of the v1.0 criti
 
 ---
 
+## Addendum Track: LibreOffice Writer Extension (Document 21)
+
+These tasks are not part of the original six-milestone critical path. They are
+governed by `21_LIBREOFFICE_EXTENSION.md` and must meet its §12 manual gate.
+
+| ID | Task | Depends On | Governing Doc(s) | Acceptance Criteria | Status |
+|----|------|-----------|-------------------|----------------------|--------|
+| M7-01 | Implement loopback-only API client and settings | — | 05, 15, 21 | Only 127.0.0.1/localhost/::1 accepted; absolute URLs and non-loopback redirects rejected; corrupt settings fall back | DONE |
+| M7-02 | Implement transcript import (JSON/SRT/VTT/TXT/DOCX/ODT) | M7-01 | 05, 11, 21 | Marathi/Sanskrit fixtures parse; DOCX/ODT tables skipped; word indices renumbered | DONE |
+| M7-03 | Implement Document 11 layout parity | M7-02 | 11, 21 | Title/metadata/timestamps/confidence/fonts/RTL options produce expected runs | DONE |
+| M7-04 | Implement UNO insertion, bookmarks, and document property | M7-03 | 10, 11, 21 | Transcript inserts with styles; segment bookmarks; `ShreeOOS.Transcripts` survives reopen | DONE (runtime pending §12) |
+| M7-05 | Implement playback adapters and sync | M7-04 | 10, 21 | UNO media first; external fallback; silent review; word/segment lookup tolerances tested | DONE |
+| M7-06 | Implement font install, family-name parsing, and embedding | M7-03 | 11, 12, 21 | TTF/OTF/TTC installed per user; synthetic name table parsed; embed settings applied | DONE |
+| M7-07 | Implement legacy conversion and transliteration | M7-02 | 11, 21 | Kruti Dev known vectors pass; IAST/ITRANS/HK round-trip; unknown fonts refused | DONE |
+| M7-08 | Implement dialogs, menus, toolbar, and protocol handler | M7-04, M7-05 | 12, 21 | Panel focuses on repeat invocation; Tools/Help/About dispatch; no duplicate window | DONE (runtime pending §12) |
+| M7-09 | Package `.oxt`, manifest, description, icon, build script | M7-08 | 16, 21 | Build fails on missing manifest entry; all XML parses; `.oxt` installs | DONE |
+| M7-10 | Automated pure-logic test suite | M7-01…M7-09 | 14, 21 | Tests run without LibreOffice; lint/format clean; Python 3.9 syntax check passes | DONE |
+| M7-11 | Execute manual Writer acceptance gate | M7-10 | 21 §12, 20 §9 | Windows 10/11 + Linux pass; firewall-blocked run; no tofu/reordering; DOCX opens in Word | BLOCKED |
+
+---
+
 ## Related Documents
 
 - **[17_AI_DEVELOPMENT_PLAYBOOK.md](17_AI_DEVELOPMENT_PLAYBOOK.md)**: Definition of Done and workflow governing execution of every task in this document
 - **[18_PROJECT_ROADMAP.md](18_PROJECT_ROADMAP.md)**: Milestone-level scope and exit criteria this task breakdown atomizes
 - **[14_TESTING_STRATEGY.md](14_TESTING_STRATEGY.md)**: Coverage targets and fixture sets referenced in acceptance criteria
 - **[20_MASTER_CHECKLIST.md](20_MASTER_CHECKLIST.md)**: Final release gate referenced by Milestones 5 and 6 tasks
+- **[21_LIBREOFFICE_EXTENSION.md](21_LIBREOFFICE_EXTENSION.md)**: Writer extension addendum and M7 acceptance criteria
 
 ---
 
@@ -181,8 +203,8 @@ These tasks are recorded for continuity but are explicitly out of the v1.0 criti
 
 This document atomizes all six milestones from the Project Roadmap into individually completable tasks with explicit dependencies, governing specifications, and acceptance criteria, plus a placeholder list of post-GA tasks that are explicitly out of scope for v1.0.
 
-**We have completed 19 of 20 documents. Remaining (1 document):**
+**We have completed 19 of 20 core documents. Remaining (1 core document):**
 
 1. Master Checklist
 
-Shall I continue with Document 20: Master Checklist — the final document in this series?
+Document 21 is a post-specification addendum for the LibreOffice Writer extension and does not renumber the core series.

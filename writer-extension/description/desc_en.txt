@@ -1,0 +1,13 @@
+ShreeOOS Writer brings the offline ShreeOOS transcription and proofing suite
+into LibreOffice Writer.
+
+• Transcribe WAV/MP3/FLAC audio with the local ShreeOOS backend (no cloud).
+• Marathi and Sanskrit language hints, multilingual Whisper models.
+• Insert transcripts with title, metadata, timestamps, and confidence marks.
+• Live word highlighting while audio plays; click a word to seek.
+• Devanagari-aware fonts, user font loading, and document font embedding.
+• Kruti Dev/DevLys legacy-font conversion and IAST/ITRANS/HK transliteration.
+• Export ODT, DOCX, PDF, HTML, SRT, VTT, JSON, and TXT.
+
+All processing stays on your machine. The extension only talks to
+127.0.0.1 (the local ShreeOOS backend) and never sends telemetry.

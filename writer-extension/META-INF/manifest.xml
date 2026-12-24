@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest:manifest xmlns:manifest="http://openoffice.org/2001/manifest">
+
+
+  <manifest:file-entry manifest:full-path="description.xml" manifest:media-type="application/vnd.sun.star.package-bundle-description"/>
+  <manifest:file-entry manifest:full-path="description/desc_en.txt" manifest:media-type="text/plain"/>
+  <manifest:file-entry manifest:full-path="README.md" manifest:media-type="text/plain"/>
+  <manifest:file-entry manifest:full-path="THIRD_PARTY_NOTICES.md" manifest:media-type="text/plain"/>
+
+  <manifest:file-entry manifest:full-path="Addons.xcu" manifest:media-type="application/vnd.sun.star.configuration-data"/>
+  <manifest:file-entry manifest:full-path="ProtocolHandler.xcu" manifest:media-type="application/vnd.sun.star.configuration-data"/>
+
+  <manifest:file-entry manifest:full-path="dispatch.py" manifest:media-type="application/vnd.sun.star.uno-component;type=Python"/>
+
+  <manifest:file-entry manifest:full-path="icons/icon.png" manifest:media-type="image/png"/>
+
+  <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/__init__.py" manifest:media-type="text/x-python"/>
+  <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/api_client.py" manifest:media-type="text/x-python"/>
+  <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/config.py" manifest:media-type="text/x-python"/>
+  <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/dialogs.py" manifest:media-type="text/x-python"/>
+  <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/document_convert.py" manifest:media-type="text/x-python"/>
+  <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/document_ops.py" manifest:media-type="text/x-python"/>
+  <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/errors.py" manifest:media-type="text/x-python"/>
+  <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/fonts.py" manifest:media-type="text/x-python"/>
+  <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/formatting.py" manifest:media-type="text/x-python"/>
+  <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/layout.py" manifest:media-type="text/x-python"/>
+  <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/legacy_fonts.py" manifest:media-type="text/x-python"/>
+  <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/player.py" manifest:media-type="text/x-python"/>
+  <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/sync.py" manifest:media-type="text/x-python"/>
+  <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/transcript.py" manifest:media-type="text/x-python"/>
+  <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/transliteration.py" manifest:media-type="text/x-python"/>
+  <manifest:file-entry manifest:full-path="pythonpath/shreeoos_writer/uno_ui.py" manifest:media-type="text/x-python"/>
+
+</manifest:manifest>

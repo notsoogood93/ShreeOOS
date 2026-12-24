@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<oor:component-data xmlns:oor="http://openoffice.org/2001/registry"
+                    xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                    oor:name="Addons" oor:package="org.openoffice.Office">
+  <node oor:name="AddonUI">
+
+    <!-- Tools ▸ Add-Ons entries (always discoverable even if the top menu is hidden) -->
+    <node oor:name="AddonMenu">
+      <node oor:name="org.shreeoos.writer.addon.panel" oor:op="replace">
+        <prop oor:name="URL" oor:type="xs:string"><value>org.shreeoos.writer:Panel</value></prop>
+        <prop oor:name="Title" oor:type="xs:string"><value xml:lang="en">ShreeOOS Writer Panel…</value></prop>
+        <prop oor:name="Target" oor:type="xs:string"><value>_self</value></prop>
+        <prop oor:name="Context" oor:type="xs:string"><value>com.sun.star.text.TextDocument</value></prop>
+      </node>
+      <node oor:name="org.shreeoos.writer.addon.help" oor:op="replace">
+        <prop oor:name="URL" oor:type="xs:string"><value>org.shreeoos.writer:Help</value></prop>
+        <prop oor:name="Title" oor:type="xs:string"><value xml:lang="en">ShreeOOS Writer Help</value></prop>
+        <prop oor:name="Target" oor:type="xs:string"><value>_self</value></prop>
+        <prop oor:name="Context" oor:type="xs:string"><value>com.sun.star.text.TextDocument</value></prop>
+      </node>
+    </node>
+
+    <!-- Top-level ShreeOOS menu -->
+    <node oor:name="OfficeMenuBar">
+      <node oor:name="org.shreeoos.writer.menubar" oor:op="replace">
+        <prop oor:name="Title" oor:type="xs:string"><value xml:lang="en">ShreeOOS</value></prop>
+        <prop oor:name="Target" oor:type="xs:string"><value>_self</value></prop>
+        <prop oor:name="Context" oor:type="xs:string"><value>com.sun.star.text.TextDocument</value></prop>
+        <node oor:name="Submenu">
+          <node oor:name="m1" oor:op="replace">
+            <prop oor:name="URL" oor:type="xs:string"><value>org.shreeoos.writer:Panel</value></prop>
+            <prop oor:name="Title" oor:type="xs:string"><value xml:lang="en">Open ShreeOOS Panel…</value></prop>
+            <prop oor:name="Target" oor:type="xs:string"><value>_self</value></prop>
+            <prop oor:name="Context" oor:type="xs:string"><value>com.sun.star.text.TextDocument</value></prop>
+          </node>
+          <node oor:name="m2" oor:op="replace">
+            <prop oor:name="URL" oor:type="xs:string"><value>org.shreeoos.writer:Transcribe</value></prop>
+            <prop oor:name="Title" oor:type="xs:string"><value xml:lang="en">Transcribe Audio…</value></prop>
+            <prop oor:name="Target" oor:type="xs:string"><value>_self</value></prop>
+            <prop oor:name="Context" oor:type="xs:string"><value>com.sun.star.text.TextDocument</value></prop>
+          </node>
+          <node oor:name="m3" oor:op="replace">
+            <prop oor:name="URL" oor:type="xs:string"><value>org.shreeoos.writer:Tools</value></prop>
+            <prop oor:name="Title" oor:type="xs:string"><value xml:lang="en">Fonts &amp; Conversion…</value></prop>
+            <prop oor:name="Target" oor:type="xs:string"><value>_self</value></prop>
+            <prop oor:name="Context" oor:type="xs:string"><value>com.sun.star.text.TextDocument</value></prop>
+          </node>
+          <node oor:name="m4" oor:op="replace">
+            <prop oor:name="URL" oor:type="xs:string"><value>private:separator</value></prop>
+          </node>
+          <node oor:name="m5" oor:op="replace">
+            <prop oor:name="URL" oor:type="xs:string"><value>org.shreeoos.writer:Help</value></prop>
+            <prop oor:name="Title" oor:type="xs:string"><value xml:lang="en">Help</value></prop>
+            <prop oor:name="Target" oor:type="xs:string"><value>_self</value></prop>
+            <prop oor:name="Context" oor:type="xs:string"><value>com.sun.star.text.TextDocument</value></prop>
+          </node>
+          <node oor:name="m6" oor:op="replace">
+            <prop oor:name="URL" oor:type="xs:string"><value>org.shreeoos.writer:About</value></prop>
+            <prop oor:name="Title" oor:type="xs:string"><value xml:lang="en">About ShreeOOS Writer</value></prop>
+            <prop oor:name="Target" oor:type="xs:string"><value>_self</value></prop>
+            <prop oor:name="Context" oor:type="xs:string"><value>com.sun.star.text.TextDocument</value></prop>
+          </node>
+        </node>
+      </node>
+    </node>
+
+    <!-- Optional toolbar; users can enable it from View ▸ Toolbars -->
+    <node oor:name="OfficeToolBar">
+      <node oor:name="org.shreeoos.writer.toolbar" oor:op="replace">
+        <prop oor:name="Title" oor:type="xs:string"><value xml:lang="en">ShreeOOS</value></prop>
+        <prop oor:name="Context" oor:type="xs:string"><value>com.sun.star.text.TextDocument</value></prop>
+        <node oor:name="t1" oor:op="replace">
+          <prop oor:name="URL" oor:type="xs:string"><value>org.shreeoos.writer:Panel</value></prop>
+          <prop oor:name="Title" oor:type="xs:string"><value xml:lang="en">ShreeOOS Panel…</value></prop>
+          <prop oor:name="Target" oor:type="xs:string"><value>_self</value></prop>
+          <prop oor:name="Context" oor:type="xs:string"><value>com.sun.star.text.TextDocument</value></prop>
+        </node>
+        <node oor:name="t2" oor:op="replace">
+          <prop oor:name="URL" oor:type="xs:string"><value>org.shreeoos.writer:Tools</value></prop>
+          <prop oor:name="Title" oor:type="xs:string"><value xml:lang="en">Fonts &amp; Conversion…</value></prop>
+          <prop oor:name="Target" oor:type="xs:string"><value>_self</value></prop>
+          <prop oor:name="Context" oor:type="xs:string"><value>com.sun.star.text.TextDocument</value></prop>
+        </node>
+      </node>
+    </node>
+
+  </node>
+</oor:component-data>

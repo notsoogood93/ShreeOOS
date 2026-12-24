@@ -5,6 +5,7 @@ import pytest
 PURE_MODULES = [
     "shreeoos_writer",
     "shreeoos_writer.api_client",
+    "shreeoos_writer.backend_launcher",
     "shreeoos_writer.config",
     "shreeoos_writer.document_convert",
     "shreeoos_writer.errors",

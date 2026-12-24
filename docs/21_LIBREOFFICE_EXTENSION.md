@@ -6,7 +6,7 @@
 > the core specification was frozen.
 >
 > **Implementation status:** code complete and covered by a pure-logic test
-> suite (110 tests at the time of writing). The in-Writer manual gate is **not
+> suite (127 tests at the time of writing). The in-Writer manual gate is **not
 > yet signed off** because the implementation sandbox has no LibreOffice
 > runtime. See [§12 Manual Writer acceptance gate](#12-manual-writer-acceptance-gate).
 
@@ -43,12 +43,21 @@ Writer document editor.
 6. Import finished transcripts from the local API **and** open exported
    transcript files from disk.
 7. Start, monitor, and cancel transcription jobs without leaving Writer.
-8. Remain fully offline. The only network peer is the loopback backend.
+8. Start an **already installed** backend when it is not running, and offer a
+   one-time model download through that backend when the selected model is
+   missing. The add-on cannot install Python, ffmpeg, Whisper, or a backend.
+9. Remain fully offline in normal operation. The only network peer is the
+   loopback backend; a user-requested model download is performed by that
+   backend, never by the Writer process.
 
 ### 1.2 Non-goals
 
 - Editing the backend database directly.
-- Bundling a second transcription engine or downloading models from Writer.
+- Bundling Python, ffmpeg, faster-whisper, Whisper weights, or the backend
+  itself inside the `.oxt`.
+- Downloading model files **from the Writer process**. The extension may ask the
+  local backend to download one after the user starts a job with a missing
+  model; the backend performs the one-time HTTPS download.
 - Speaker diarization, which is a non-goal for v1 in Document 01.
 - Replacing Writer's own spell-check, grammar, or tracked-changes features.
 - Shipping guessed mappings for Shivaji, DVB-TT, or other legacy fonts. A wrong
@@ -152,6 +161,7 @@ range.
 - A format that drops user-defined properties loses timing after save/reopen;
   the text remains, and the user can re-insert/load the transcript.
 
+
 ### ADR-EXT-007 — Loopback-only, no telemetry, no redirects
 
 **Context:** Document 15 makes offline/privacy non-negotiable. A local service
@@ -168,6 +178,33 @@ internet.
 **Consequences:** A remote backend URL cannot be configured, even deliberately.
 This is a product invariant, not a preference.
 
+### ADR-EXT-008 — Launch an installed backend; model download is backend-owned
+
+**Context:** The Writer add-on is a client. A fresh user can install the `.oxt`
+and still see "backend offline" because the Python/Whisper backend is a separate
+product. Bundling that stack in a LibreOffice extension is not viable (Python
+ABI, native wheels, ffmpeg, and multi-GB weights). Conversely, a first
+transcription can fail because the selected model is not installed.
+
+**Decision:**
+- On panel open/refresh, if the loopback health check fails, try known install
+  locations (and an explicit `SHREEOOS_BACKEND_CMD` / `backend_command`
+  override) and launch one detached candidate, hidden on Windows. Poll `/health/`
+  for readiness. Never use a shell.
+- If no backend is installed, show an actionable message; do not pretend to
+  install one.
+- When the selected model is absent, call the backend's
+  `POST /api/v1/models/{size}/download` endpoint, poll the download job, then
+  create the transcription job. The download is user-initiated by pressing
+  **Start transcription**; the Writer process never contacts Hugging Face.
+- Keep the config switch `auto_download_models` (default on) so a user can
+  require the CLI path instead.
+
+**Consequences:** A normal installed backend becomes one-click from Writer. A
+machine with only the `.oxt` still needs a one-time backend install. The
+download endpoint must be present in the backend version being used; older
+backends produce a clear "update ShreeOOS" message instead of a silent failure.
+
 ---
 
 ## 3. Component map
@@ -180,6 +217,7 @@ dispatch.py  (UNO ProtocolHandler, implementation org.shreeoos.writer.Handler)
         │
         ├── dialogs.py ── uno_ui.py  (AWT modeless dialogs, pickers, timer)
         │      ├── api_client.py       loopback HTTP client
+        │      ├── backend_launcher.py launch an installed backend (detached)
         │      ├── config.py           atomic JSON settings
         │      ├── transcript.py       JSON/SRT/VTT/TXT/DOCX/ODT import + exports
         │      ├── layout.py           pure paragraph/run plan (Doc 11 parity)
@@ -194,7 +232,7 @@ dispatch.py  (UNO ProtocolHandler, implementation org.shreeoos.writer.Handler)
                               export, transcript save)
 ```
 
-**Pure modules** (`api_client`, `config`, `transcript`, `layout`, `sync`,
+**Pure modules** (`api_client`, `backend_launcher`, `config`, `transcript`, `layout`, `sync`,
 `fonts`, `legacy_fonts`, `transliteration`, `document_convert`, `formatting`)
 must not import `uno`, so they run in CI without LibreOffice. `dialogs`,
 `document_ops`, `player`, `uno_ui`, and `dispatch` import UNO and are exercised
@@ -215,6 +253,12 @@ only inside Writer.
   builds a `Transcript`.
 - API errors are shown in the panel with a plain-language next step; the
   extension never crashes Writer on a network error.
+- If the backend is not running, the panel tries the configured/detected
+  backend once and polls `/health/` for up to 25 s. If none is installed, the
+  status bar says so and points at Help.
+- Before creating a job, the panel checks `GET /api/v1/models/`. If the selected
+  model is missing and `auto_download_models` is on, it starts the backend
+  download and waits for completion, then queues the job.
 
 ### 4.2 Transcript import
 
@@ -472,6 +516,9 @@ truth for UNO integration, and the pure modules carry the automated coverage.
 | Deleted bookmarks | Segment stops syncing | Re-insert or reload the transcript |
 | `ShreeOOS.Transcripts` dropped by format | Timing lost after reopen | Text remains; reload source |
 | Silent review | Not audible | Clearly labelled in the panel |
+| Backend not installed | Auto-start has nothing to launch; the `.oxt` ships no Python/Whisper | Panel says "not installed" and points at the one-time backend setup; auto-start works once installed |
+| Older backend | No model-download endpoint | Clear "update ShreeOOS" message; CLI downloader still works |
+| Large model download | `large-v3` is ~3 GB and needs internet once | User initiates it by pressing Start; progress is shown; never downloaded on panel open |
 
 ---
 
@@ -489,7 +536,9 @@ truth for UNO integration, and the pure modules carry the automated coverage.
 | Start/cancel/monitor jobs | `api_client.py`, `dialogs.MainDialog` | `test_api_client.py`, manual §12 |
 | Fully offline | `config.py`, `api_client.py` | `test_config.py`, `test_api_client.py`, firewall run |
 | Windows 10/11 + Linux | stdlib-only pure code; platform font dirs/players | manual §12 on both |
-| Tests runnable without LO | pure modules + package tests | 110 tests pass |
+| Auto-start installed backend | `backend_launcher.py`, `dialogs._list_jobs_with_autostart` | `test_backend_launcher.py`, manual §12 |
+| One-time model download | `api_client`, `dialogs`, backend model route | `test_model_download_service.py`, manual §12 |
+| Tests runnable without LO | pure modules + package tests | 127 tests pass |
 
 ---
 
@@ -523,30 +572,38 @@ step 3) the fake engine for deterministic Devanagari.
    ```
    Select a WAV, **Marathi (मराठी)**, **small**, **Start transcription**.
    Progress reaches 100%, the transcript loads, and the list shows the job.
-4. Press **Insert transcript**. Title, metadata table, Devanagari body, and
+   Also test auto-start: stop the backend, reopen the panel. If the backend is
+   installed in a known location (or `SHREEOOS_BACKEND_CMD` is set), the panel
+   starts it and connects without a manual command. With only the `.oxt`
+   installed, confirm the panel says the backend is not installed rather than
+   hanging or crashing.
+4. With the backend running and `small` removed from `models/`, press
+   **Start transcription**. Confirm the panel reports the download, waits, then
+   queues the job; confirm no Writer process opens a non-loopback connection.
+5. Press **Insert transcript**. Title, metadata table, Devanagari body, and
    timestamps (if enabled) appear. The document remains editable. The paragraph
    styles exist in the style list.
-5. Press **Play**. The current word highlights and advances; **Pause** stops the
+6. Press **Play**. The current word highlights and advances; **Pause** stops the
    clock; **Stop** clears the highlight and restores the original background.
-6. Enable **Click in a word to seek**, place the cursor in a word, and confirm
+7. Enable **Click in a word to seek**, place the cursor in a word, and confirm
    audio seeks near that word.
-7. Close and reopen Writer. The panel restores the block from
+8. Close and reopen Writer. The panel restores the block from
    `ShreeOOS.Transcripts`; **Play** still highlights (bookmarks intact).
-8. **Tools ▸ Load font file…** install a Devanagari font. Apply it to a
+9. **Tools ▸ Load font file…** install a Devanagari font. Apply it to a
    selection. Save as DOCX, reopen, confirm no tofu and correct matras.
-9. **Tools ▸ Fonts & Conversion**. Paste Kruti Dev text
+10. **Tools ▸ Fonts & Conversion**. Paste Kruti Dev text
    `Hkkjr ,d fo'kky ns'k gSA`, set the run's font to Kruti Dev 010, choose
    **Convert document**; expect `भारत एक विशाल देश है।`.
-10. Select `श्री गणेशाय नमः`, transliterate to IAST; expect
+11. Select `श्री गणेशाय नमः`, transliterate to IAST; expect
     `śrī gaṇeśāya namaḥ`; convert back.
-11. Export ODT, DOCX, PDF, HTML; save SRT, VTT, JSON, TXT. Reopen each and
+12. Export ODT, DOCX, PDF, HTML; save SRT, VTT, JSON, TXT. Reopen each and
     inspect. DOCX must open in Word.
-12. Block all non-loopback traffic (firewall or network disconnect) and repeat
+13. Block all non-loopback traffic (firewall or network disconnect) and repeat
     steps 3–11. Nothing fails, and no outbound connection is observed.
-13. Check a Marathi document with conjuncts (`क्ष`, `ज्ञ`, `श्री`), matras, ळ,
+14. Check a Marathi document with conjuncts (`क्ष`, `ज्ञ`, `श्री`), matras, ळ,
     and a Sanskrit `ॐ`/visarga sample. No boxes, no reordering, no missing
     diacritics.
-14. Open an Arabic sample; confirm right alignment and shaped glyphs. (Arabic is
+15. Open an Arabic sample; confirm right alignment and shaped glyphs. (Arabic is
     not a transcription target, but the UI and layout must not corrupt it.)
 
 Record OS, LibreOffice version, font versions, and pass/fail per step in the
@@ -559,12 +616,14 @@ release ticket. Any failure blocks release.
 - [ ] `.oxt` builds from a clean checkout with `python3 writer-extension/build.py`
 - [ ] `META-INF/manifest.xml` lists every packaged file
 - [ ] `description.xml`, `Addons.xcu`, and `ProtocolHandler.xcu` parse and load
-- [ ] 110 automated tests pass without LibreOffice
+- [ ] 127 automated tests pass without LibreOffice
 - [ ] Ruff check and format check pass for `writer-extension/`
 - [ ] Python 3.9 syntax check passes for every extension module
 - [ ] Menu, toolbar, and Tools ▸ Add-Ons entries appear in Writer
 - [ ] Panel opens once and focuses on repeat invocation
 - [ ] Transcription start/monitor/cancel works against the local backend
+- [ ] An installed backend is auto-started; a missing one produces an actionable message
+- [ ] A missing model is downloaded once through the backend, then the job runs
 - [ ] Insert preserves all selected Doc 11 options
 - [ ] Playback highlights the current word and restores colour on stop
 - [ ] Click-to-seek moves audio to the selected word
@@ -583,6 +642,7 @@ release ticket. Any failure blocks release.
 | Version | Date | Author | Changes |
 |---|---|---|---|
 | 1.0 | 2026-12-24 | ShreeOOS engineering | Addendum created: ADRs, architecture, requirements, packaging, test strategy, manual gate |
+| 1.1 | 2026-12-24 | ShreeOOS engineering | Backend auto-start and one-time, backend-owned model download (ADR-EXT-008); amended §1.2 non-goals; added download endpoints and acceptance steps |
 
 ---
 

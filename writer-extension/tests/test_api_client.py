@@ -50,6 +50,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, {"detail": {"error": "missing", "code": "not_found"}})
         elif self.path.startswith("/api/v1/transcribe"):
             self._send(200, [{"job_id": "abc"}])
+        elif self.path.startswith("/api/v1/models/small/download/"):
+            self._send(200, {"job_id": "dl1", "model": "small", "status": "complete"})
         elif self.path == "/redirect":
             self.send_response(302)
             self.send_header("Location", "http://example.com/")
@@ -66,6 +68,9 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         Handler.calls.append(("POST", self.path, json.loads(body or b"{}")))
+        if self.path == "/api/v1/models/small/download":
+            self._send(202, {"job_id": "dl1", "model": "small", "status": "running"})
+            return
         self._send(201, {"job_id": "abc", "status": "queued"})
 
 
@@ -116,3 +121,13 @@ def test_not_found(server):
     client = ApiClient(base)
     with pytest.raises(NotFoundError):
         client.get_job("zzz")
+
+
+def test_model_download_calls(server):
+    base, _ = server
+    client = ApiClient(base)
+    started = client.start_model_download("small")
+    assert started["status"] == "running"
+    status = client.model_download_status("small", "dl1")
+    assert status["status"] == "complete"
+    assert any(call[0] == "POST" and call[1] == "/api/v1/models/small/download" for call in Handler.calls)

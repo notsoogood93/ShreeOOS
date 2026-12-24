@@ -17,6 +17,7 @@ from com.sun.star.view import XSelectionChangeListener
 
 from . import uno_ui as ui
 from .api_client import ApiClient
+from .backend_launcher import ensure_backend
 from .config import Config, load_config, save_config
 from .document_convert import ALL_FORMATS, format_label, is_transcript_format
 from .document_ops import (
@@ -36,6 +37,7 @@ from .document_ops import (
     transliterate_selection,
     word_range,
 )
+from .errors import NotFoundError, OfflineError, ShreeOOSError
 from .fonts import font_choices, font_family_name, install_font_file
 from .formatting import LANGUAGES, format_timestamp, language_label
 from .layout import InsertOptions
@@ -45,6 +47,15 @@ from .sync import PlaybackSync
 from .transcript import Transcript, from_api, load_file
 
 _OPEN_DIALOGS: dict[object, object] = {}
+
+# Approximate one-time download sizes, used only for the status message.
+MODEL_DOWNLOAD_GB = {
+    "tiny": 0.08,
+    "base": 0.15,
+    "small": 0.5,
+    "medium": 1.5,
+    "large-v3": 3.0,
+}
 
 
 class _SelectionListener(unohelper.Base, XSelectionChangeListener):
@@ -130,6 +141,8 @@ class MainDialog:
         self._silent_mode = False
         self._silent_start = 0.0
         self._silent_offset = 0.0
+        self._model_download_stop = threading.Event()
+        self._model_download_thread: threading.Thread | None = None
 
         self.dialog, model = ui.create_dialog(ctx, "ShreeOOS Writer", 486, 632)
         self._build(model)
@@ -346,6 +359,10 @@ class MainDialog:
                         self._show_error(payload)
                 elif kind == "job":
                     self._on_job_update(payload)
+                elif kind == "model_download":
+                    self._on_model_download_update(payload)
+                elif kind == "model_ready":
+                    self._create_job(payload)
             except Exception:
                 traceback.print_exc()
         self._update_playback()
@@ -357,7 +374,18 @@ class MainDialog:
     # ---------------------------------------------------------------- jobs
     def _refresh_jobs_async(self) -> None:
         ui.set_text(self.dialog, "connection", "Backend: connecting…")
-        self._run(self.api.list_jobs, self._on_jobs, self._on_api_error)
+        self._run(self._list_jobs_with_autostart, self._on_jobs, self._on_api_error)
+
+    def _list_jobs_with_autostart(self) -> dict:
+        try:
+            return self.api.list_jobs()
+        except OfflineError as exc:
+            if not self.config.auto_start_backend:
+                raise
+            status = ensure_backend(self.config.api_url, self.config.backend_command)
+            if not status.running:
+                raise OfflineError(status.message) from exc
+            return self.api.list_jobs()
 
     def _on_jobs(self, data: dict) -> None:
         self.jobs = [j for j in (data.get("jobs") or []) if j.get("status") in ("complete", "completed")]
@@ -376,8 +404,12 @@ class MainDialog:
         ui.set_text(self.dialog, "job_status", "Select a completed transcription, or start a new one.")
 
     def _on_api_error(self, exc: Exception) -> None:
-        ui.set_text(self.dialog, "connection", f"Backend: offline — {getattr(exc, 'message', exc)}")
-        ui.set_text(self.dialog, "job_status", "Start the ShreeOOS desktop app/backend, then press Refresh.")
+        message = getattr(exc, "message", str(exc))
+        if "not installed" in message or "not found" in message:
+            ui.set_text(self.dialog, "connection", "Backend: not installed (see Help)")
+        else:
+            ui.set_text(self.dialog, "connection", f"Backend: offline — {message[:90]}")
+        ui.set_text(self.dialog, "job_status", message)
 
     def _load_selected_job_async(self) -> None:
         idx = ui.selected_index(self.dialog, "jobs")
@@ -442,11 +474,113 @@ class MainDialog:
             ui.warn(self.ctx, self.dialog.getPeer(), "Choose an audio file first.")
             return
         model = ui.text(self.dialog, "model") or self.config.model_size
+        self._stop_polling()
+        self._stop_model_download()
+        ui.set_progress(self.dialog, "progress", 0.0)
+        ui.set_text(self.dialog, "job_status", f"Checking model {model}…")
+        self._run(
+            lambda: self._model_installed(model),
+            lambda installed: self._on_model_checked(model, installed),
+            self._show_error,
+        )
+
+    def _model_installed(self, model: str) -> bool:
+        data = self.api.list_models()
+        for item in data.get("models", []) if isinstance(data, dict) else []:
+            if item.get("model") == model:
+                return bool(item.get("installed"))
+        return False
+
+    def _on_model_checked(self, model: str, installed: bool) -> None:
+        if installed:
+            self._create_job(model)
+            return
+        if not self.config.auto_download_models:
+            self._show_error(
+                ShreeOOSError(
+                    f"Model '{model}' is not installed. Download it once with "
+                    f"python backend/scripts/download_model.py --model {model}, "
+                    "or enable automatic model downloads.",
+                    code="model_missing",
+                )
+            )
+            return
+        approximate = MODEL_DOWNLOAD_GB.get(model, 0.5)
+        ui.set_text(
+            self.dialog,
+            "job_status",
+            f"Model {model} is not installed. Downloading once (~{approximate:g} GB; "
+            "the backend needs internet for this step)…",
+        )
+        self._run(
+            lambda: self.api.start_model_download(model),
+            lambda data: self._poll_model_download(model, data),
+            self._on_model_download_error,
+        )
+
+    def _on_model_download_error(self, exc: Exception) -> None:
+        if isinstance(exc, NotFoundError):
+            self._show_error(
+                ShreeOOSError(
+                    "This backend build cannot download models. Update ShreeOOS, or "
+                    "run python backend/scripts/download_model.py once.",
+                    code="download_unavailable",
+                )
+            )
+            return
+        self._show_error(exc)
+
+    def _poll_model_download(self, model: str, data: dict) -> None:
+        if data.get("status") == "complete":
+            self._create_job(model)
+            return
+        job_id = data.get("job_id")
+        if not job_id:
+            self._show_error(ShreeOOSError("The backend did not return a download id."))
+            return
+        self._model_download_stop.clear()
+
+        def poll() -> None:
+            while not self._model_download_stop.is_set():
+                try:
+                    state = self.api.model_download_status(model, job_id)
+                except Exception as exc:  # noqa: BLE001
+                    self._queue.put(("error", self._on_model_download_error, exc))
+                    return
+                self._queue.put(("model_download", None, (model, state)))
+                if state.get("status") == "complete":
+                    self._queue.put(("model_ready", None, model))
+                    return
+                if state.get("status") == "failed":
+                    self._queue.put(
+                        (
+                            "error",
+                            self._show_error,
+                            ShreeOOSError(state.get("error") or f"Could not download model '{model}'."),
+                        )
+                    )
+                    return
+                if self._model_download_stop.wait(1.0):
+                    return
+
+        self._model_download_thread = threading.Thread(target=poll, name="shreeoos-writer-model", daemon=True)
+        self._model_download_thread.start()
+
+    def _on_model_download_update(self, payload: tuple[str, dict]) -> None:
+        model, state = payload
+        if state.get("status") == "running":
+            ui.set_text(self.dialog, "job_status", f"Downloading model {model}…")
+            ui.set_progress(self.dialog, "progress", 0.02)
+
+    def _stop_model_download(self) -> None:
+        self._model_download_stop.set()
+        self._model_download_thread = None
+
+    def _create_job(self, model: str) -> None:
         idx = ui.selected_index(self.dialog, "language")
         if idx < 0:
             idx = 0
         language = self.lang_codes[idx] if 0 <= idx < len(self.lang_codes) else "auto"
-        self._stop_polling()
         ui.set_progress(self.dialog, "progress", 0.0)
         ui.set_text(self.dialog, "job_status", f"Queuing {model} / {language_label(language)}…")
         self._run(
@@ -849,7 +983,11 @@ class MainDialog:
             self.ctx,
             self.dialog.getPeer(),
             "ShreeOOS Writer\n\n"
-            "1. Start the ShreeOOS desktop app/backend (127.0.0.1:8765), or open a transcript file.\n"
+            "1. Install the ShreeOOS backend once (needs Python 3.10+). This panel starts an "
+            "installed backend automatically; it cannot install Python, ffmpeg, or Whisper itself.\n"
+            "   In the backend folder: python -m venv .venv; .venv\\Scripts\\pip install "
+            "-r requirements.txt -r requirements-model.txt; python scripts/download_model.py "
+            "--model small. Then reopen this panel.\n"
             "2. Marathi/Sanskrit: choose the language hint and a multilingual model (small or larger is more accurate than tiny).\n"
             "3. Insert the transcript, then press Play. The current word is highlighted; click a word to seek.\n"
             "4. Tools: load fonts, convert legacy Kruti Dev/DevLys text, transliterate, export ODT/DOCX/PDF/SRT/VTT/JSON.\n\n"
@@ -866,6 +1004,7 @@ class MainDialog:
         except Exception:
             pass
         self._stop_polling()
+        self._stop_model_download()
         self._close_player()
         if self._selection_listener is not None:
             try:

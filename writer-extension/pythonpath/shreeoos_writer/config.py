@@ -92,6 +92,11 @@ class Config:
     last_import_dir: str = ""
     last_export_dir: str = ""
     last_font_dir: str = ""
+    # Backend lifecycle. The extension can launch an installed backend; it
+    # cannot install one (it ships no Python/Whisper runtime).
+    auto_start_backend: bool = True
+    backend_command: str = ""
+    auto_download_models: bool = True
 
     def __post_init__(self) -> None:
         self.api_url = validate_api_url(self.api_url)
@@ -113,6 +118,9 @@ class Config:
         )
         self.rtl_mode = self.rtl_mode if self.rtl_mode in ("auto", "ltr", "rtl") else "auto"
         self.highlight_color = int(self.highlight_color) & 0xFFFFFF
+        self.auto_start_backend = bool(self.auto_start_backend)
+        self.auto_download_models = bool(self.auto_download_models)
+        self.backend_command = str(self.backend_command or "").strip()
 
 
 def _config_path() -> Path:

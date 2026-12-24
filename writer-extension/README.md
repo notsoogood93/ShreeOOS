@@ -25,6 +25,8 @@ conversion, and export into Writer — with **no cloud and no telemetry**.
 | Legacy conversion | Kruti Dev 010 / DevLys 010 → Unicode, including short-i and reph reordering, nukta, conjuncts, digits, and Marathi ळ. Other fonts via a verified JSON mapping. |
 | Transliteration | Devanagari ↔ IAST, ITRANS-style, Harvard-Kyoto. Round-trips Sanskrit and Marathi samples. |
 | Export | ODT, DOCX, PDF, HTML, TXT via Writer; SRT, VTT, JSON, TXT from the loaded transcript. |
+| Backend auto-start | On panel open/refresh, if `/health/` is down, launches an **installed** backend from a known location (or `SHREEOOS_BACKEND_CMD`), hidden on Windows, and waits for readiness. The `.oxt` cannot install Python/Whisper. |
+| Model download | If the selected model is missing, asks the **local backend** to download it once, waits, then starts the job. The Writer process never contacts Hugging Face. |
 | Offline/privacy | Only `127.0.0.1` / `localhost` / `::1` HTTP(S) URLs are accepted. Redirects to any other host are refused. No cookies, telemetry, or external calls. |
 
 ## Install
@@ -36,8 +38,10 @@ conversion, and export into Writer — with **no cloud and no telemetry**.
    ```
 2. In LibreOffice: **Tools ▸ Extension Manager… ▸ Add…**, select the `.oxt`,
    accept, and restart Writer.
-3. Start the ShreeOOS desktop app/backend (default `http://127.0.0.1:8765`).
-   Alternatively, open a transcript file directly.
+3. Install the ShreeOOS backend once — see [Backend requirements](#backend-requirements).
+   The `.oxt` is a client only; it does **not** contain Python, ffmpeg, Whisper,
+   or model weights. If the backend is installed, the panel starts it
+   automatically. Alternatively, open a transcript file directly.
 4. Open **ShreeOOS ▸ Open ShreeOOS Panel…** (or **Tools ▸ Add-Ons ▸ ShreeOOS
    Writer Panel…**).
 
@@ -59,15 +63,27 @@ The extension uses the backend endpoints implemented in `backend/`:
 - `POST /api/v1/transcribe/{id}/cancel`
 - `GET  /api/v1/transcribe/{id}/transcript` (segments + words)
 - `GET  /api/v1/models/`, `GET /api/v1/transcribe/languages`
+- `POST /api/v1/models/{size}/download`, `GET /api/v1/models/{size}/download/{id}`
 - `GET  /api/v1/audio/stream?path=…` (range-aware)
 
-For Marathi/Sanskrit, install a multilingual model once (the `tiny` model is
-fast but weak on Devanagari; `small` or `medium` is a better default):
+The backend must be installed separately. Standard detection paths include
+`%LOCALAPPDATA%\Programs\ShreeOOS\backend`, `%LOCALAPPDATA%\ShreeOOS\backend`,
+`%USERPROFILE%\ShreeOOS\backend`, and `SHREEOOS_HOME`. A venv backend is launched
+with `python -m uvicorn main:app --host 127.0.0.1 --port 8765`. Set
+`SHREEOOS_BACKEND_CMD` (or the `backend_command` setting) to an explicit command
+if yours lives elsewhere. Commands are executed without a shell.
+
+For Marathi/Sanskrit, use a multilingual model (the `tiny` model is fast but
+weak on Devanagari; `small` or `medium` is a better default). The panel can ask
+the backend to download it on first use, or you can run:
 
 ```bash
 cd backend
 python scripts/download_model.py --model small
 ```
+
+`large-v3` is roughly 3 GB; the panel warns in the status line and never
+downloads on startup.
 
 Set `SHREEOOS_API_URL` to override the backend URL (loopback only). Set
 `SHREEOOS_PLAYER` to force an external player (`ffplay`, `mpv`, `vlc`,

@@ -82,12 +82,19 @@ jobs:
 
       - name: Smoke-test dialogs in real Writer
         run: |
+          set +e
           xvfb-run -a soffice -env:UserInstallation=file:///tmp/lo-profile \
             --norestore --nologo --nodefault --nofirststartwizard \
             --accept="socket,host=127.0.0.1,port=2002;urp;StarOffice.ComponentContext" &
           SOFFICE_PID=$!
           trap 'kill "$SOFFICE_PID" 2>/dev/null || true' EXIT
-          python3 writer-extension/tests/lo_smoke.py
+          python3 writer-extension/tests/lo_smoke.py 2>&1 | tee /tmp/lo-smoke.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            message=$(tail -c 1500 /tmp/lo-smoke.log | tr '\n' ' ' | tr -d '\r')
+            echo "::error title=LibreOffice smoke failure::$message"
+          fi
+          exit "$status"
 
   frontend:
     runs-on: ubuntu-latest

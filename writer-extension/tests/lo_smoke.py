@@ -49,6 +49,9 @@ def main():
     dialog, model = ui.create_dialog(ctx, "ShreeOOS smoke", 486, 632)
     try:
         main._build(model)
+        main.dialog = dialog
+        main._bind()
+        main._load_fonts()
         assert dialog.getControl("model").getModel().ReadOnly is False
         assert "large-v3" in tuple(dialog.getControl("model").getModel().StringItemList)
         progress = dialog.getControl("progress").getModel()
@@ -65,6 +68,8 @@ def main():
     tdialog, tmodel = ui.create_dialog(ctx, "ShreeOOS smoke tools", 500, 560)
     try:
         tools._build(tmodel)
+        tools.dialog = tdialog
+        tools._bind()
         assert tdialog.getControl("t_format").getModel().ReadOnly is False
         assert tdialog.getControl("t_margin_top").getModel().ValueMin == 0.1
     finally:

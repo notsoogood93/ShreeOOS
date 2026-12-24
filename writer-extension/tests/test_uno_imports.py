@@ -1,0 +1,119 @@
+"""Import the UNO-facing modules against a fake LibreOffice API.
+
+The real failure this guards against: importing a listener interface that
+does not exist (``com.sun.star.awt.XTimerListener``) makes LibreOffice reject
+the whole extension while registering it, before any dialog can open.
+"""
+
+import sys
+import types
+from pathlib import Path
+
+
+def _module(name, **attributes):
+    module = types.ModuleType(name)
+    module.__path__ = []
+    for key, value in attributes.items():
+        setattr(module, key, value)
+    sys.modules[name] = module
+    parent, _, child = name.rpartition(".")
+    if parent:
+        setattr(sys.modules[parent], child, module)
+    return module
+
+
+def _fake_uno(monkeypatch):
+    class Base:
+        pass
+
+    class ImplementationHelper:
+        def addImplementation(self, *args):
+            pass
+
+    unohelper = _module("unohelper", Base=Base, ImplementationHelper=ImplementationHelper)
+    uno = _module(
+        "uno",
+        getComponentContext=lambda: None,
+        createUnoStruct=lambda name: types.SimpleNamespace(Name=name),
+        systemPathToFileUrl=lambda path: "file://" + str(path),
+    )
+    monkeypatch.setitem(sys.modules, "unohelper", unohelper)
+    monkeypatch.setitem(sys.modules, "uno", uno)
+
+    _module("com")
+    _module("com.sun")
+    _module("com.sun.star")
+
+    def interface(name):
+        return type(name, (), {})
+
+    _module(
+        "com.sun.star.awt",
+        XActionListener=interface("XActionListener"),
+        XCallback=interface("XCallback"),
+        XItemListener=interface("XItemListener"),
+        XTextListener=interface("XTextListener"),
+        XTopWindowListener=interface("XTopWindowListener"),
+    )
+    _module("com.sun.star.awt.MessageBoxButtons", BUTTONS_OK=1)
+    _module("com.sun.star.awt.MessageBoxType", ERRORBOX=1, INFOBOX=2, WARNINGBOX=3)
+    _module("com.sun.star.awt.FontSlant", ITALIC=2)
+    _module("com.sun.star.awt.FontWeight", BOLD=150.0)
+    _module("com.sun.star.beans", PropertyValue=interface("PropertyValue"))
+    _module(
+        "com.sun.star.frame",
+        XDispatch=interface("XDispatch"),
+        XDispatchProvider=interface("XDispatchProvider"),
+    )
+    _module(
+        "com.sun.star.lang",
+        XInitialization=interface("XInitialization"),
+        XServiceInfo=interface("XServiceInfo"),
+    )
+    _module("com.sun.star.style", ParagraphAdjust=types.SimpleNamespace)
+    _module("com.sun.star.style.ParagraphAdjust", CENTER=3, LEFT=0, RIGHT=1)
+    _module("com.sun.star.text", XTextRangeCompare=interface("XTextRangeCompare"))
+    _module("com.sun.star.text.ControlCharacter", PARAGRAPH_BREAK=0)
+    _module("com.sun.star.text.WritingMode2", LR_TB=0, RL_TB=1)
+    _module("com.sun.star.ui")
+    _module("com.sun.star.ui.dialogs", TemplateDescription=types.SimpleNamespace)
+    _module("com.sun.star.ui.dialogs.TemplateDescription", FILEOPEN_SIMPLE=0, FILESAVE_SIMPLE=1)
+    _module("com.sun.star.view", XSelectionChangeListener=interface("XSelectionChangeListener"))
+
+
+def test_office_facing_modules_import_with_fake_uno(monkeypatch):
+    _fake_uno(monkeypatch)
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parent.parent))
+    for name in (
+        "shreeoos_writer.dialogs",
+        "shreeoos_writer.document_ops",
+        "shreeoos_writer.player",
+        "shreeoos_writer.uno_ui",
+        "dispatch",
+    ):
+        monkeypatch.delitem(sys.modules, name, raising=False)
+
+    import dispatch
+    import shreeoos_writer.dialogs  # noqa: F401
+    import shreeoos_writer.document_ops  # noqa: F401
+    import shreeoos_writer.player  # noqa: F401
+    import shreeoos_writer.uno_ui as ui
+
+    assert dispatch.IMPL_NAME == "org.shreeoos.writer.Handler"
+    assert hasattr(ui, "Timer")
+    assert hasattr(dispatch, "ShreeOOSHandler")
+
+
+def test_timer_is_callback_based():
+    # Guard the replacement for the bogus XTimerListener import.
+    import ast
+
+    source = (
+        Path(__file__).resolve().parent.parent / "pythonpath" / "shreeoos_writer" / "uno_ui.py"
+    ).read_text()
+    imported = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.ImportFrom) and node.module == "com.sun.star.awt":
+            imported.update(alias.name for alias in node.names)
+    assert "XTimerListener" not in imported
+    assert "XCallback" in imported

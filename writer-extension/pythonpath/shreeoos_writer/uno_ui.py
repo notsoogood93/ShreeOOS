@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import threading
 import traceback
 
 import unohelper
-from com.sun.star.awt import XActionListener, XItemListener, XTextListener, XTimerListener, XTopWindowListener
+from com.sun.star.awt import XActionListener, XCallback, XItemListener, XTextListener, XTopWindowListener
 from com.sun.star.awt.MessageBoxButtons import BUTTONS_OK
 from com.sun.star.awt.MessageBoxType import ERRORBOX, INFOBOX, WARNINGBOX
 from com.sun.star.ui.dialogs.TemplateDescription import FILEOPEN_SIMPLE, FILESAVE_SIMPLE
@@ -95,49 +96,81 @@ class _TopWindow(unohelper.Base, XTopWindowListener):
         pass
 
 
-class Timer:
-    def __init__(self, ctx, interval_ms: int, callback):
-        self.timer = None
-        self.listener = None
-        try:
-            self.timer = ctx.ServiceManager.createInstanceWithContext("com.sun.star.awt.Timer", ctx)
-            self.listener = _Timer(callback)
-            self.timer.Interval = max(50, int(interval_ms))
-            self.timer.addTimerListener(self.listener)
-        except Exception:
-            self.timer = None
-
-    def start(self):
-        if self.timer is not None:
-            try:
-                self.timer.start()
-            except Exception:
-                pass
-
-    def stop(self):
-        if self.timer is not None:
-            try:
-                self.timer.stop()
-            except Exception:
-                pass
-
-    def dispose(self):
-        self.stop()
-        self.timer = None
-
-
-class _Timer(unohelper.Base, XTimerListener):
+class _Async(unohelper.Base, XCallback):
     def __init__(self, callback):
         self.callback = callback
 
-    def timeout(self, event):
+    def notify(self, data):
         try:
             self.callback()
         except Exception:
-            pass
+            traceback.print_exc()
 
-    def disposing(self, event):
-        pass
+
+class Timer:
+    """Periodic main-thread callback built on AsyncCallback.
+
+    UNO has no portable XTimerListener. AsyncCallback posts work to the
+    office's message queue, so dialog controls are only touched on the
+    main thread; a small daemon thread supplies the delay between posts.
+    """
+
+    def __init__(self, ctx, interval_ms: int, callback):
+        self.interval = max(0.05, float(interval_ms) / 1000.0)
+        self.callback = callback
+        self._stop = threading.Event()
+        self._lock = threading.Lock()
+        self._pending = False
+        self._async = None
+        self._listener = None
+        self._thread = None
+        try:
+            self._async = ctx.ServiceManager.createInstanceWithContext("com.sun.star.awt.AsyncCallback", ctx)
+            self._listener = _Async(self._notify)
+            _KEEPALIVE.extend((self._async, self._listener))
+            self._thread = threading.Thread(target=self._run, name="ShreeOOS-Writer-Timer", daemon=True)
+        except Exception:
+            self._async = None
+            self._listener = None
+            self._thread = None
+
+    def start(self):
+        if self._thread is not None and not self._thread.is_alive():
+            try:
+                self._thread.start()
+            except RuntimeError:
+                pass
+
+    def _run(self):
+        while not self._stop.wait(self.interval):
+            with self._lock:
+                if self._pending:
+                    continue
+                self._pending = True
+            try:
+                self._async.addCallback(self._listener, None)
+            except Exception:
+                with self._lock:
+                    self._pending = False
+
+    def _notify(self):
+        with self._lock:
+            self._pending = False
+        if self._stop.is_set():
+            return
+        try:
+            self.callback()
+        except Exception:
+            traceback.print_exc()
+
+    def stop(self):
+        self._stop.set()
+
+    def dispose(self):
+        self.stop()
+        self._async = None
+        self._listener = None
+        self._thread = None
 
 
 def toolkit(ctx):

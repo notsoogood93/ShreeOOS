@@ -154,7 +154,7 @@ class MainDialog:
         self._load_fonts()
         self._restore_document_state()
         ui.on_close(self.dialog, self.dispose)
-        self.timer = ui.Timer(ctx, 250, self._tick)
+        self.timer = ui.Timer(ctx, 250, self._tick, window=self.dialog)
         self.timer.start()
         self.dialog.setVisible(True)
         if ui.checked(self.dialog, "chk_follow"):

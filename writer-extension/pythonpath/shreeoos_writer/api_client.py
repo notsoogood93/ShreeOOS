@@ -124,6 +124,18 @@ class ApiClient:
     def list_models(self) -> dict:
         return self._request("GET", "/api/v1/models/")
 
+    def start_model_download(self, model_size: str) -> dict:
+        return self._request(
+            "POST",
+            f"/api/v1/models/{quote(str(model_size), safe='')}/download",
+        )
+
+    def model_download_status(self, model_size: str, job_id: str) -> dict:
+        return self._request(
+            "GET",
+            f"/api/v1/models/{quote(str(model_size), safe='')}/download/{quote(str(job_id), safe='')}",
+        )
+
     def list_jobs(self, limit: int = 100, status: str | None = None) -> dict:
         query = {"limit": max(1, min(int(limit), 500))}
         if status:

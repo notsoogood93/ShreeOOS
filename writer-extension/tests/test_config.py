@@ -47,3 +47,18 @@ def test_config_ignores_corrupt_file(tmp_path: Path, monkeypatch):
 def test_config_rejects_external_url():
     with pytest.raises(ValidationError):
         Config(api_url="http://evil.example")
+
+
+def test_backend_lifecycle_settings_roundtrip(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("SHREEOOS_WRITER_CONFIG_DIR", str(tmp_path))
+    defaults = Config()
+    assert defaults.auto_start_backend is True
+    assert defaults.auto_download_models is True
+    defaults.auto_start_backend = False
+    defaults.auto_download_models = False
+    defaults.backend_command = "  C:\\ShreeOOS\\backend\\.venv\\Scripts\\python.exe  "
+    save_config(defaults)
+    loaded = load_config()
+    assert loaded.auto_start_backend is False
+    assert loaded.auto_download_models is False
+    assert loaded.backend_command.endswith("python.exe")

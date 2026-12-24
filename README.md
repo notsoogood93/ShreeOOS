@@ -7,7 +7,7 @@ no internet required after install. User audio never leaves the machine.
 > **Status: Walking Skeleton (M0–M1) + Transcription (M2) + Writer add-on.**
 > The backend and frontend are implemented and tested; M2 (transcription engine +
 > job pipeline + frontend panel) is tested against a deterministic fake engine.
-> A LibreOffice Writer extension is code-complete with a 110-test pure-logic
+> A LibreOffice Writer extension is code-complete with a 127-test pure-logic
 > suite and a buildable `.oxt` (see [`writer-extension/`](#libreoffice-writer-extension)).
 > The real Whisper engine must be installed once on your Windows machine (see
 > [First run / model setup](#first-run--model-setup)). The Tauri shell is
@@ -31,6 +31,8 @@ no internet required after install. User audio never leaves the machine.
   - `GET  /api/v1/transcribe/{job_id}` — poll status / progress / result summary
   - `GET  /api/v1/transcribe/{job_id}/transcript` — word-level transcript with timestamps
   - `GET  /api/v1/models/` and `/api/v1/models/status` — model install status
+  - `POST /api/v1/models/{size}/download` + status — one-time, user-initiated
+    download from the Local backend (the Writer process never calls Hugging Face)
   - Background worker processes one job at a time (persistent SQLite state, WAL mode)
   - Frontend "Transcribe" panel: status pill, progress bar, word list synced to the player
 - LibreOffice Writer extension (`writer-extension/`, Document 21 addendum):
@@ -41,16 +43,19 @@ no internet required after install. User audio never leaves the machine.
   - User font installation, script-aware fonts, document font embedding
   - Kruti Dev/DevLys legacy conversion; IAST/ITRANS/HK transliteration
   - ODT/DOCX/PDF/HTML/SRT/VTT/JSON/TXT export
-  - Loopback-only HTTP, no telemetry; 110 tests run without LibreOffice
-- Verified in-sandbox: 10 backend pytest tests; 110 Writer-extension tests;
+  - Auto-starts an **installed** backend; one-click model download when the
+    selected model is missing; still loopback-only and telemetry-free
+  - Loopback-only HTTP, no telemetry; 127 tests run without LibreOffice
+- Verified in-sandbox: 17 backend pytest tests; 127 Writer-extension tests;
   `tsc` and `vite build` clean; full HTTP stack (health → metadata → waveform →
   206 range streams → transcribe → transcript) exercised end-to-end.
 
 ## What is intentionally NOT implemented yet (Milestones 2–6)
 
-- Real Whisper download + transcription on first run — **cannot run here** (Hugging Face
-  is unreachable from this sandbox; the downloader script is ready and honest about
-  its own failure). Requires one internet connection on your Windows machine.
+- Real Whisper transcription on first run — **cannot run here** (Hugging Face
+  is unreachable from this sandbox; the downloader and the new backend download
+  endpoint are implemented and honest about failure). Requires one internet
+  connection on your Windows machine and an installed backend.
 - Synced editor with confidence colors, DOCX export, installer, Tauri desktop shell —
   scaffolded; **must be built and tested on Windows**
 - Native file-dialog bridge (Tauri plugin) — browser dev uses a file picker instead
@@ -126,8 +131,10 @@ python3 writer-extension/build.py                    # -> dist/shreeoos-writer.o
 - No telemetry, no analytics, no crash reporting, no update checks.
 - No outbound network calls in normal operation. The only network paths are:
   Vite dev server (localhost), Tauri shell (localhost backend), and the
-  *opt-in, first-use* Whisper model download (never on every launch).
-- The frontend talks to the backend via `127.0.0.1` only.
+  *opt-in, first-use* Whisper model download (never on every launch). The Writer
+  add-on starts that download through the local backend; it never contacts
+  Hugging Face itself.
+- The frontend and Writer add-on talk to the backend via `127.0.0.1` only.
 
 ## First run / model setup
 
@@ -141,7 +148,10 @@ pip install -r requirements.txt -r requirements-model.txt   # model deps (~100 M
 python scripts/download_model.py                            # downloads Whisper-tiny (~75 MB)
 ```
 
-After that the app works **fully offline**. Model files land in
+After that the app works **fully offline**. The Writer panel offers the same
+download as a one-click step when you press **Start transcription** with a model
+that is not installed (it needs the backend running and internet for that step).
+Model files land in
 `~/.shreeoos/models/whisper-<size>/`. The `tiny` model is the default (small,
 fast on CPU); larger sizes (`base`, `small`, `medium`, `large-v3`) are available
 via `--model <size>` for higher accuracy on machines with more RAM.
@@ -176,7 +186,10 @@ Milestone-5 deliverable, not something claimed to be verified yet.
 ## LibreOffice Writer extension
 
 Install the built package with **Tools ▸ Extension Manager ▸ Add…**, then reopen
-**ShreeOOS ▸ Open ShreeOOS Panel**. Full feature list, architecture, ADRs, and
+**ShreeOOS ▸ Open ShreeOOS Panel**. The `.oxt` is a **client only**: it can start
+an installed backend, but it does not contain Python, ffmpeg, Whisper, or model
+weights. On a machine with only the extension, install the backend once with the
+steps above first. Full feature list, architecture, ADRs, and
 the mandatory in-Writer acceptance gate are in
 [`docs/21_LIBREOFFICE_EXTENSION.md`](docs/21_LIBREOFFICE_EXTENSION.md); the
 quick start is in [`writer-extension/README.md`](writer-extension/README.md).

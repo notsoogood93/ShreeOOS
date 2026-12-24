@@ -154,6 +154,18 @@ class WhisperTranscriptionEngine(TranscriptionEngine):
                 "The optional faster-whisper dependency is not installed. "
                 "Install it (pip install -r requirements-model.txt) to enable transcription."
             )
+        try:
+            import av
+
+            major = int(str(av.__version__).split(".", 1)[0])
+        except (ImportError, ValueError, AttributeError):
+            major = 0
+        if major >= 19:
+            return False, (
+                "PyAV 19 is incompatible with faster-whisper 1.2.1 (it removed "
+                "av.open(metadata_errors=...)). Run: "
+                ".venv\\Scripts\\pip install \"av<19\" and restart the backend."
+            )
         return True, "faster-whisper importable"
 
     def _model_dir(self, model_size: str) -> Path:

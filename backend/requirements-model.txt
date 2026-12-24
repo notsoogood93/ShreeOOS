@@ -5,3 +5,8 @@
 # After that the app works fully offline.
 faster-whisper==1.2.1
 ctranslate2==4.9.4
+
+# PyAV 19 removed the metadata_errors= argument that faster-whisper 1.2.1 still
+# passes to av.open(). PyAV 18.1.1 has wheels for Python 3.11–3.14, including
+# Windows x64, and decodes every supported audio format correctly.
+av>=11,<19

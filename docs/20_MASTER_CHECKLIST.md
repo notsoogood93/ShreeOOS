@@ -113,16 +113,37 @@ Every unchecked item at release time must have either a linked defect ticket or 
 
 ---
 
-## 8. Documentation (ref: 01–19)
+## 8. LibreOffice Writer Extension (ref: 21, addendum)
 
-- [ ] All 20 documents in this series are internally consistent with each other and with actual shipped behavior
+- [ ] `.oxt` builds from a clean checkout with `python3 writer-extension/build.py`
+- [ ] Manifest lists every packaged file; `description.xml`/`Addons.xcu`/`ProtocolHandler.xcu` parse
+- [ ] Automated suite passes without LibreOffice (`pytest writer-extension/tests`, ruff check/format, Python 3.9 syntax check)
+- [ ] Writer menu, toolbar, and Tools ▸ Add-Ons entries appear; panel opens once and focuses on repeat invocation
+- [ ] Transcription start/monitor/cancel works against the local backend
+- [ ] Insert preserves title, metadata, timestamps, confidence, font, spacing, and margins options
+- [ ] Playback highlights the current word; stop restores the previous background
+- [ ] Click-to-seek moves audio to the word under the cursor
+- [ ] Segment bookmarks and `ShreeOOS.Transcripts` survive save/reopen
+- [ ] User font installs; ODT/DOCX reopen without tofu or matra corruption
+- [ ] Kruti Dev 010/DevLys 010 known-answer conversion passes in a real document
+- [ ] IAST/ITRANS/Harvard-Kyoto conversion passes on the same selection
+- [ ] ODT/DOCX/PDF/HTML/SRT/VTT/JSON/TXT exports reopen and are correct
+- [ ] Firewall-blocked run completes with no outbound traffic
+- [ ] Manual gate passes on Windows 10/11 and Linux; DOCX opens in Microsoft Word
+
+---
+
+## 9. Documentation (ref: 01–21)
+
+- [ ] All 20 core documents in this series are internally consistent with each other and with actual shipped behavior
+- [ ] The Document 21 addendum is consistent with the shipped extension and its §13 checklist is signed off
 - [ ] Any ADRs recorded during development are cross-referenced from the documents they affect
 - [ ] Release notes accurately reflect the shipped v1.0 scope and explicitly list post-GA deferrals
 - [ ] Known limitations (explicit non-goals from `01_PROJECT_OVERVIEW.md`, e.g., no diarization, no real-time transcription) are documented for end users, not just internally
 
 ---
 
-## 9. Post-GA Deferral Log
+## 10. Post-GA Deferral Log
 
 List every item from this checklist, if any, that is being knowingly deferred past v1.0, with a linked ADR. An empty table here means no deferrals were needed; that is the ideal outcome but not a requirement for release, provided every deferral below is properly justified and does not touch Section 3 (Privacy & Security).
 
@@ -132,18 +153,18 @@ List every item from this checklist, if any, that is being knowingly deferred pa
 
 ---
 
-## 10. Final Release Sign-off
+## 11. Final Release Sign-off
 
 Release to v1.0 General Availability requires **all** signatures below. A release must not proceed with any outstanding "No" in Section 3 (Privacy & Security), regardless of other sign-offs.
 
 | Role | Name | Confirms | Signature | Date |
 |------|------|----------|-----------|------|
-| **Engineering Lead** | [Name] | Sections 1, 5, 6 | __________ | ______ |
-| **QA Lead** | [Name] | Sections 1, 2, 4 | __________ | ______ |
+| **Engineering Lead** | [Name] | Sections 1, 5, 6, 8 | __________ | ______ |
+| **QA Lead** | [Name] | Sections 1, 2, 4, 8 | __________ | ______ |
 | **Security Lead** | [Name] | Section 3 (mandatory, no exceptions) | __________ | ______ |
 | **UX Lead** | [Name] | Section 7 | __________ | ______ |
 | **DevOps Lead** | [Name] | Section 6 | __________ | ______ |
-| **Product Owner** | [Name] | Sections 8, 9, overall scope | __________ | ______ |
+| **Product Owner** | [Name] | Sections 8, 9, 10, overall scope | __________ | ______ |
 
 ---
 
@@ -156,6 +177,7 @@ This checklist is the terminal verification point for the entire documentation s
 - **[17_AI_DEVELOPMENT_PLAYBOOK.md](17_AI_DEVELOPMENT_PLAYBOOK.md)**: Workflow and ADR process referenced in Sections 5 and 9
 - **[18_PROJECT_ROADMAP.md](18_PROJECT_ROADMAP.md)**: Milestone exit criteria this checklist consolidates at the release level
 - **[19_TASK_BREAKDOWN.md](19_TASK_BREAKDOWN.md)**: Task-level work this checklist verifies as complete
+- **[21_LIBREOFFICE_EXTENSION.md](21_LIBREOFFICE_EXTENSION.md)**: Writer extension addendum and its §13 acceptance checklist
 
 ---
 
@@ -195,5 +217,7 @@ All 20 documents for the **Offline Multilingual Audio Transcription & Proofing S
 18. Project Roadmap
 19. Task Breakdown
 20. Master Checklist
+
+**Addendum:** Document 21 — LibreOffice Writer Extension (see `21_LIBREOFFICE_EXTENSION.md`).
 
 Together, these documents form a complete specification, process guide, and release gate for building this application from an empty repository to a signed-off v1.0 release — usable by a human team, an AI agent working autonomously, or a mix of both, per the workflow defined in Document 17.

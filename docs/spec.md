@@ -1,5 +1,10 @@
 # Document 1 of 20: Project Overview
 
+> **Addendum:** The LibreOffice Writer extension requested after this
+> specification was frozen is specified in
+> [`21_LIBREOFFICE_EXTENSION.md`](21_LIBREOFFICE_EXTENSION.md). It is a binding
+> addendum to Documents 01–20 and does not renumber the core series.
+
 I'll create each document with production-grade quality. Let's begin with the foundational document.
 
 ---

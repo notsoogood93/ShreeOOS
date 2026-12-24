@@ -70,17 +70,27 @@ def _fake_word_conf(i: int, j: int) -> float:
     return 0.80 + ((i * 31 + j * 11) % 17) / 100.0
 
 
-def _fake_words_for(duration: float) -> tuple[list[Segment], list[Word]]:
+def _fake_words_for(duration: float, language: str = "en") -> tuple[list[Segment], list[Word]]:
     segments: list[Segment] = []
     words: list[Word] = []
     if duration <= 0:
         return segments, words
     segment_len = 8.0
     n_segments = max(1, int(duration / segment_len) + 1)
-    word_pool = [
+    pools = {
+        "mr": [
+            "मराठी", "भाषा", "आहे", "आणि", "ती", "खूप", "सुंदर", "वाटते",
+            "श्री", "गणेशाय", "नमः", "संस्कृतम्", "अमृतस्य", "पुत्राः", "आज", "उद्या",
+        ],
+        "sa": [
+            "श्री", "गणेशाय", "नमः", "संस्कृतम्", "अमृतस्य", "पुत्राः", "विद्या", "ददाति",
+            "सत्यम्", "एव", "जयते", "धर्म", "रक्षति", "रक्षितः", "ॐ", "नमः",
+        ],
+    }
+    word_pool = pools.get(language, [
         "the", "quick", "brown", "fox", "jumps", "over", "the", "lazy",
         "dog", "in", "a", "quiet", "room", "today", "morning", "light",
-    ]
+    ])
     for i in range(n_segments):
         s_start = i * segment_len
         s_end = min(duration, s_start + segment_len)
@@ -118,12 +128,13 @@ class FakeTranscriptionEngine(TranscriptionEngine):
 
         meta = get_metadata(audio_path)
         duration = meta["duration_seconds"]
-        segments, words = _fake_words_for(duration)
+        lang = "en" if language == "auto" else language
+        segments, words = _fake_words_for(duration, lang if lang in ("mr", "sa") else "en")
         if on_progress is not None:
             for w in words:
                 on_progress(min(1.0, w.end / max(duration, 0.01)))
         return TranscriptionResult(
-            language="en" if language == "auto" else language,
+            language=lang,
             segments=segments,
             words=words,
             duration_seconds=duration,
@@ -173,6 +184,11 @@ class WhisperTranscriptionEngine(TranscriptionEngine):
             raise EngineUnavailableError(
                 f"Whisper model '{model_size}' is not installed in {self._model_dir(model_size)}. "
                 "Install it once from your machine with internet access, then transcribe offline."
+            )
+        if language not in ("auto", "en") and model_size.endswith(".en"):
+            raise EngineUnavailableError(
+                f"Model '{model_size}' is English-only. Choose a multilingual model "
+                "(tiny, base, small, medium, large-v3) for Marathi, Sanskrit, or other languages."
             )
 
         duration = get_metadata(audio_path)["duration_seconds"]

@@ -4,9 +4,11 @@ A privacy-first, **fully offline** desktop application for transcribing, proofin
 and exporting audio — built for Windows 10/11 (x64). No cloud, no telemetry,
 no internet required after install. User audio never leaves the machine.
 
-> **Status: Walking Skeleton (M0–M1) + Transcription (M2).** The backend and
-> frontend are implemented and tested; M2 (transcription engine + job pipeline +
-> frontend panel) is implemented and tested against a deterministic fake engine.
+> **Status: Walking Skeleton (M0–M1) + Transcription (M2) + Writer add-on.**
+> The backend and frontend are implemented and tested; M2 (transcription engine +
+> job pipeline + frontend panel) is tested against a deterministic fake engine.
+> A LibreOffice Writer extension is code-complete with a 110-test pure-logic
+> suite and a buildable `.oxt` (see [`writer-extension/`](#libreoffice-writer-extension)).
 > The real Whisper engine must be installed once on your Windows machine (see
 > [First run / model setup](#first-run--model-setup)). The Tauri shell is
 > scaffolded but **cannot be built in this sandbox** (no Rust toolchain). See
@@ -31,9 +33,18 @@ no internet required after install. User audio never leaves the machine.
   - `GET  /api/v1/models/` and `/api/v1/models/status` — model install status
   - Background worker processes one job at a time (persistent SQLite state, WAL mode)
   - Frontend "Transcribe" panel: status pill, progress bar, word list synced to the player
-- Verified in-sandbox: 10 pytest tests pass (5 audio + 5 transcription); `tsc` and
-  `vite build` clean; full HTTP stack (health → metadata → waveform → 206 range
-  streams → transcribe → transcript) exercised end-to-end.
+- LibreOffice Writer extension (`writer-extension/`, Document 21 addendum):
+  - Modeless ShreeOOS panel: transcribe, monitor/cancel, browse completed jobs,
+    or open a JSON/SRT/VTT/TXT/DOCX/ODT transcript from disk
+  - Insert with title, metadata, timestamps, confidence marks, fonts, spacing
+  - Live word highlighting during playback plus click-to-seek
+  - User font installation, script-aware fonts, document font embedding
+  - Kruti Dev/DevLys legacy conversion; IAST/ITRANS/HK transliteration
+  - ODT/DOCX/PDF/HTML/SRT/VTT/JSON/TXT export
+  - Loopback-only HTTP, no telemetry; 110 tests run without LibreOffice
+- Verified in-sandbox: 10 backend pytest tests; 110 Writer-extension tests;
+  `tsc` and `vite build` clean; full HTTP stack (health → metadata → waveform →
+  206 range streams → transcribe → transcript) exercised end-to-end.
 
 ## What is intentionally NOT implemented yet (Milestones 2–6)
 
@@ -67,7 +78,8 @@ no internet required after install. User audio never leaves the machine.
 | `backend/` | Backend | FastAPI, audio engines, SQLite |
 | `frontend/` | Frontend | React + TypeScript + Vite |
 | `frontend/src-tauri/` | Tauri shell | 2 platforms to wire (Windows) |
-| `docs/` | Spec | Full 20-document specification + roadmap |
+| `writer-extension/` | Writer add-on | Python UNO `.oxt`, tests, build script (Document 21 addendum) |
+| `docs/` | Spec | 20 core documents + Document 21 addendum |
 | `.github/workflows/` | CI | frontend + backend + Windows smoke (no Tauri build) |
 
 ## Quick start (development)
@@ -96,11 +108,17 @@ need `ffmpeg` + `ffprobe` on PATH (and must be installed separately).
 
 ```bash
 # backend
-cd backend && .venv/bin/python -m pytest -q         # 5 tests
+cd backend && .venv/bin/python -m pytest -q         # 10 tests
 cd backend && .venv/bin/ruff check                   # lint
 
 # frontend
 cd frontend && npm run typecheck && npm run build
+
+# LibreOffice Writer extension (no LibreOffice needed)
+PYTHONPATH=writer-extension/pythonpath .venv/bin/python -m pytest writer-extension/tests -q
+.venv/bin/ruff check writer-extension --config writer-extension/pyproject.toml
+.venv/bin/ruff format --check writer-extension --config writer-extension/pyproject.toml
+python3 writer-extension/build.py                    # -> dist/shreeoos-writer.oxt
 ```
 
 ## Offline policy (non-negotiable)
@@ -155,8 +173,18 @@ You will need to:
 The first end-to-end build from a clean clone is a documented Milestone-1 /
 Milestone-5 deliverable, not something claimed to be verified yet.
 
+## LibreOffice Writer extension
+
+Install the built package with **Tools ▸ Extension Manager ▸ Add…**, then reopen
+**ShreeOOS ▸ Open ShreeOOS Panel**. Full feature list, architecture, ADRs, and
+the mandatory in-Writer acceptance gate are in
+[`docs/21_LIBREOFFICE_EXTENSION.md`](docs/21_LIBREOFFICE_EXTENSION.md); the
+quick start is in [`writer-extension/README.md`](writer-extension/README.md).
+
 ## Spec & reference
 
 The full specification lives in `docs/` (spec.md, plus the roadmap, task
 breakdown, and master checklist). Key decisions recorded there:
-Tauri + React 18 + FastAPI + SQLite + faster-whisper (local, offline).
+Tauri + React 18 + FastAPI + SQLite + faster-whisper (local, offline). The
+LibreOffice Writer extension is a binding addendum in
+[`21_LIBREOFFICE_EXTENSION.md`](docs/21_LIBREOFFICE_EXTENSION.md).

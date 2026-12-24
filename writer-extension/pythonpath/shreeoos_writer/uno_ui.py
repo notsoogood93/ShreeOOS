@@ -271,7 +271,7 @@ def add_number(model, name, value, x, y, w=60, h=16, decimals=0, minimum=6.0, ma
     return name
 
 
-def add_combo(model, name, items, x, y, w=180, h=16, text="", readonly=True):
+def add_combo(model, name, items, x, y, w=180, h=16, text="", readonly=False):
     control = _model_instance(model, "com.sun.star.awt.UnoControlComboBoxModel")
     control.Name = name
     control.PositionX = x
@@ -312,8 +312,8 @@ def add_progress(model, name, x, y, w=300, h=12):
     control.PositionY = y
     control.Width = w
     control.Height = h
-    control.ProgressMin = 0
-    control.ProgressMax = 100
+    control.ProgressValueMin = 0
+    control.ProgressValueMax = 100
     control.ProgressValue = 0
     model.insertByName(name, control)
     return name

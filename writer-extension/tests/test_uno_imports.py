@@ -152,3 +152,56 @@ def test_labels_use_fixed_text_model(monkeypatch):
 
     with pytest.raises(RuntimeError, match="UnoControlFixedTextModel"):
         ui.add_label(BrokenModel(), "title", "x", 0, 0)
+
+
+def _fresh_ui(monkeypatch):
+    _fake_uno(monkeypatch)
+    monkeypatch.delitem(sys.modules, "shreeoos_writer.uno_ui", raising=False)
+    import shreeoos_writer.uno_ui as ui
+
+    return ui
+
+
+def test_progress_uses_progress_value_bounds(monkeypatch):
+    class Control:
+        pass
+
+    class Model:
+        def __init__(self):
+            self.control = None
+
+        def createInstance(self, service):
+            self.control = Control()
+            return self.control
+
+        def insertByName(self, name, control):
+            pass
+
+    ui = _fresh_ui(monkeypatch)
+    model = Model()
+    ui.add_progress(model, "progress", 0, 0)
+    assert model.control.ProgressValueMin == 0
+    assert model.control.ProgressValueMax == 100
+    assert model.control.ProgressValue == 0
+
+
+def test_combo_is_selectable(monkeypatch):
+    class Control:
+        pass
+
+    class Model:
+        def __init__(self):
+            self.control = None
+
+        def createInstance(self, service):
+            self.control = Control()
+            return self.control
+
+        def insertByName(self, name, control):
+            pass
+
+    ui = _fresh_ui(monkeypatch)
+    model = Model()
+    ui.add_combo(model, "model", ["tiny", "small"], 0, 0, text="small")
+    assert model.control.ReadOnly is False
+    assert tuple(model.control.StringItemList) == ("tiny", "small")

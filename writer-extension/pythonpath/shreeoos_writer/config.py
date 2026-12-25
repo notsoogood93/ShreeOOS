@@ -86,6 +86,8 @@ class Config:
     confidence_threshold: float = 0.7
     embed_fonts: bool = True
     follow_playback: bool = True
+    # Scroll the document so the actively-highlighted word stays visible.
+    follow_highlight_scroll: bool = True
     highlight_color: int = 0xFFFF00
     rtl_mode: str = "auto"
     last_audio_dir: str = ""
@@ -119,6 +121,7 @@ class Config:
             self.timestamp_format if self.timestamp_format in ("HH:MM:SS", "MM:SS", "seconds") else "MM:SS"
         )
         self.rtl_mode = self.rtl_mode if self.rtl_mode in ("auto", "ltr", "rtl") else "auto"
+        self.follow_highlight_scroll = bool(self.follow_highlight_scroll)
         self.highlight_color = int(self.highlight_color) & 0xFFFFFF
         self.auto_start_backend = bool(self.auto_start_backend)
         self.auto_download_models = bool(self.auto_download_models)

@@ -34,12 +34,15 @@ no internet required after install. User audio never leaves the machine.
   - `POST /api/v1/models/{size}/download` + status — one-time, user-initiated
     download from the Local backend (the Writer process never calls Hugging Face)
   - Background worker processes one job at a time (persistent SQLite state, WAL mode)
-  - Frontend "Transcribe" panel: status pill, progress bar, word list synced to the player
+  - Frontend "Transcribe" panel: status pill, progress bar, and a Shorts-style
+    karaoke caption that highlights only the word being pronounced as audio
+    plays (with click-to-seek)
 - LibreOffice Writer extension (`writer-extension/`, Document 21 addendum):
   - Modeless ShreeOOS panel: transcribe, monitor/cancel, browse completed jobs,
     or open a JSON/SRT/VTT/TXT/DOCX/ODT transcript from disk
   - Insert with title, metadata, timestamps, confidence marks, fonts, spacing
-  - Live word highlighting during playback plus click-to-seek
+  - Live Shorts-style word highlighting during playback (only the actively
+    pronounced word, in the panel caption and in the document) plus click-to-seek
   - User font installation, script-aware fonts, document font embedding
   - Kruti Dev/DevLys legacy conversion; IAST/ITRANS/HK transliteration
   - ODT/DOCX/PDF/HTML/SRT/VTT/JSON/TXT export

@@ -18,7 +18,7 @@ conversion, and export into Writer — with **no cloud and no telemetry**.
 | Transcribe audio | Choose a local WAV/MP3/FLAC/… file, model (`tiny`…`large-v3-turbo`), and language hint. Jobs run in the ShreeOOS backend; the panel polls progress and can cancel. |
 | Import transcripts | Load ShreeOOS JSON, SRT, VTT, TXT/MD, DOCX, or ODT. DOCX/ODT text is extracted with the standard library (no `python-docx`). |
 | Insert into Writer | Title, metadata table, optional `[MM:SS]` timestamps, optional low-confidence highlighting, paragraph styles, Unicode/RTL-aware fonts, bookmarks for sync. |
-| Live highlighting | The current word gets a temporary background colour while audio plays. The previous colour is restored. Segment bookmarks survive edits and reopen. |
+| Live highlighting | Shorts-style karaoke: **only the word actually being pronounced** is lit (sample-accurate word timings, 50 ms panel ticks while playing, nothing lit during pauses). It shows immediately in the panel caption — even before insertion — and in the document once inserted; the previous colour is exactly restored, the view follows across paragraphs (optional), and a frozen LibreOffice media position falls back to an external player or a wall-clock so the highlight never freezes. Segment bookmarks survive edits and reopen. |
 | Click-to-seek | With “Click in a word to seek” enabled, placing the cursor in a word seeks playback. |
 | Marathi & Sanskrit | Language hints `mr`/`sa`, Devanagari font stack, NFC normalization, ZWJ/ZWNJ preserved, Marathi letters (ळ, ऱ, ॲ, ऑ), Sanskrit marks (ं, ँ, ः, ॐ). |
 | Fonts | Enumerate curated + installed fonts, install user TTF/OTF/TTC fonts, read family names from the `name` table, embed fonts in ODT/DOCX. |
@@ -105,8 +105,12 @@ The sandbox cannot execute LibreOffice itself.
    (fake engine returns Devanagari words for `mr`).
 4. Press **Insert transcript**. Confirm title, metadata table, Devanagari text,
    and a Marathi font. Confirm the document is still editable.
-5. Press **Play**. Confirm the current word highlights and moves; press
-   **Stop**; confirm the original background colour is restored.
+5. Press **Play**. Confirm only the word being pronounced highlights (in
+   the panel caption immediately, and in the document), that it clears
+   during pauses between sentences, and that it keeps moving even in fast
+   speech; press **Stop**; confirm the original background colour is
+   restored. Also try Play *before* inserting: the panel caption alone
+   must still highlight live.
 6. Put the cursor in a word (with “Click in a word to seek” on). Confirm audio
    seeks to that word.
 7. Tools ▸ Load font file: install a Devanagari font; restart if needed; apply

@@ -122,13 +122,24 @@ class UnoMediaPlayer(Player):
         except Exception as exc:
             raise PlaybackError(f"Could not seek audio: {exc}") from exc
 
-    def position(self) -> float:
+    def _raw_position(self) -> float:
         if self._player is not None:
             try:
                 return max(0.0, float(self._player.getMediaTime()))
             except Exception:
                 pass
         return self._position
+
+    def position(self) -> float:
+        value = self._raw_position()
+        self._position = value
+        # The XPlayer API has no "is playing" query and our flag stays set
+        # after the media ends; report not-playing once the end is reached
+        # so callers stop the highlight instead of leaving it frozen.
+        dur = self.duration()
+        if self._playing and dur > 0 and value >= dur:
+            self._playing = False
+        return value
 
     def duration(self) -> float:
         if self._player is not None:
@@ -266,6 +277,23 @@ def find_external_player() -> str | None:
         if found:
             return found
     return None
+
+
+def create_external_player(audio_path: str, duration: float = 0.0) -> Player | None:
+    """An ffplay/mpv/VLC-backed player, or ``None`` if none is installed.
+
+    Used as a runtime fallback when LibreOffice's media player was created
+    successfully but its reported position never advances (a common build
+    failure): creation succeeds, playback is silent/frozen, and only the
+    stalled position gives it away.
+    """
+    path = Path(str(audio_path or "")).expanduser()
+    if not path.exists() or not path.is_file():
+        return None
+    external = find_external_player()
+    if not external:
+        return None
+    return ExternalPlayer(external, str(path), duration)
 
 
 def create_player(ctx, audio_path: str, duration: float = 0.0) -> Player:

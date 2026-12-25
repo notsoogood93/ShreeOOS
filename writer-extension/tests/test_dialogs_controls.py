@@ -43,6 +43,7 @@ REQUIRED = {
     "btn_seek",
     "time",
     "chk_follow",
+    "chk_scroll",
     "play_status",
     "btn_tools",
     "btn_help",

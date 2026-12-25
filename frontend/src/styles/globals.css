@@ -174,29 +174,45 @@ body {
   transition: width 0.5s ease;
 }
 .transcript { display: flex; flex-direction: column; gap: 8px; }
-.transcript-meta { display: flex; gap: 14px; color: var(--muted); font-size: 12px; }
-.transcript-words {
-  list-style: none;
+.transcript-meta { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: 12px; }
+
+/* Shorts-style karaoke caption: flowing sentences, only the word being
+   pronounced is lit, with a fill that grows across that word. Already
+   spoken words recede; upcoming words stay neutral. Click seeks. */
+.transcript-caption {
   margin: 0;
-  padding: 0;
-  max-height: 260px;
+  max-height: 220px;
   overflow: auto;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  align-content: flex-start;
-}
-.transcript-word { display: flex; align-items: baseline; gap: 6px; }
-.tw-time { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 40px; }
-.tw-text {
+  padding: 14px 16px;
   background: var(--panel-2);
   border: 1px solid var(--line);
-  color: var(--text);
-  border-radius: 6px;
-  padding: 3px 9px;
-  cursor: pointer;
-  font-size: 14px;
-  line-height: 1.4;
+  border-radius: 10px;
+  font-size: 17px;
+  line-height: 1.9;
+  scroll-behavior: smooth;
 }
-.tw-text:hover { border-color: var(--accent); }
-.tw-conf { font-size: 10px; color: var(--muted); }
+.kw-word {
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font: inherit;
+  padding: 1px 5px;
+  margin: 0 1px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color 0.12s ease, background-color 0.12s ease;
+}
+.kw-word:hover { background: rgba(56, 182, 255, 0.18); }
+.kw-spoken { color: var(--muted); }
+.kw-active {
+  color: #06121d;
+  font-weight: 800;
+  background: linear-gradient(
+    to right,
+    var(--amber) 0,
+    var(--amber) var(--kw-fill, 0%),
+    rgba(255, 209, 102, 0.35) var(--kw-fill, 0%),
+    rgba(255, 209, 102, 0.35) 100%
+  );
+  box-shadow: 0 0 0 1px rgba(255, 209, 102, 0.55);
+}

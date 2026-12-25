@@ -381,6 +381,11 @@ def insert_transcript(
         "line_spacing": float(options.line_spacing),
         "page_margins": dict(options.page_margins),
         "apply_page_margins": bool(options.apply_page_margins),
+        # Sync helpers must know whether a "[00:00]" run prefixes each
+        # segment, otherwise that token shifts every word index by one and
+        # the karaoke highlight lands on the previous word.
+        "include_timestamps": bool(options.include_timestamps),
+        "include_confidence": bool(options.include_confidence),
         "inserted_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "segments": segments_meta,
         "words": words_timing,
@@ -462,17 +467,57 @@ def _bookmark_anchor(doc, name: str):
     return bookmarks.getByName(name).getAnchor()
 
 
+TIMESTAMP_TOKEN_RE = re.compile(r"^\[\d{1,3}:\d{2}(?::\d{2})?\]$")
+
+
+def _is_timestamp_token(token: str) -> bool:
+    return bool(TIMESTAMP_TOKEN_RE.match(token or ""))
+
+
+def word_token_matches(content: str, include_timestamps=None):
+    """Regex matches of the spoken-word tokens in a segment's text.
+
+    When timestamps were inserted each segment is prefixed with a
+    ``[00:00]`` run. That token is *not* a spoken word, so it is skipped:
+    previously it shifted every word index by one, which made live
+    highlighting lag one word behind the audio (and drop the last word).
+    Pass ``include_timestamps=False`` (block flag) to never skip; ``True``
+    or ``None`` (legacy blocks) skips a leading timestamp-looking token.
+    """
+    matches = list(re.finditer(r"\S+", content or ""))
+    if matches and include_timestamps is not False and _is_timestamp_token(matches[0].group(0)):
+        matches = matches[1:]
+    return matches
+
+
+def _block_include_timestamps(block: dict | None):
+    if not isinstance(block, dict):
+        return None
+    return block.get("include_timestamps")
+
+
+def _segment_raw_text(doc, block: dict, seg_index: int) -> str:
+    """Segment text exactly as stored (no NFC normalisation).
+
+    Offsets computed from this string are fed straight to UNO ``goRight``,
+    so they must count the characters the document actually holds.
+    Normalising first can change the length of Devanagari combining
+    sequences and drift the highlight onto neighbouring characters.
+    """
+    seg = block["segments"][seg_index]
+    start = _bookmark_anchor(doc, seg["bookmark_start"])
+    end = _bookmark_anchor(doc, seg["bookmark_end"])
+    if start is None or end is None:
+        return ""
+    text = start.getText()
+    cursor = text.createTextCursorByRange(start)
+    cursor.gotoRange(end.getStart(), True)
+    return cursor.getString() or ""
+
+
 def segment_text(doc, block: dict, seg_index: int) -> str:
     try:
-        seg = block["segments"][seg_index]
-        start = _bookmark_anchor(doc, seg["bookmark_start"])
-        end = _bookmark_anchor(doc, seg["bookmark_end"])
-        if start is None or end is None:
-            return ""
-        text = start.getText()
-        cursor = text.createTextCursorByRange(start)
-        cursor.gotoRange(end.getStart(), True)
-        return normalize_text(cursor.getString())
+        return normalize_text(_segment_raw_text(doc, block, seg_index))
     except Exception:
         return ""
 
@@ -485,10 +530,8 @@ def word_range(doc, block: dict, seg_index: int, word_index: int):
         if start is None or end is None:
             return None
         text = start.getText()
-        cursor = text.createTextCursorByRange(start)
-        cursor.gotoRange(end.getStart(), True)
-        content = normalize_text(cursor.getString())
-        matches = list(re.finditer(r"\S+", content))
+        content = _segment_raw_text(doc, block, seg_index)
+        matches = word_token_matches(content, _block_include_timestamps(block))
         if word_index < 0 or word_index >= len(matches):
             return None
         match = matches[word_index]
@@ -501,18 +544,69 @@ def word_range(doc, block: dict, seg_index: int, word_index: int):
         return None
 
 
+def _prop(cursor, name: str):
+    try:
+        return cursor.getPropertyValue(name)
+    except Exception:
+        return -1
+
+
+def get_range_backgrounds(word_cursor) -> tuple[int, int]:
+    """(CharBackColor, CharHighlight) currently applied to a range."""
+    if word_cursor is None:
+        return (-1, -1)
+    return (_prop(word_cursor, "CharBackColor"), _prop(word_cursor, "CharHighlight"))
+
+
 def set_range_background(word_cursor, color: int | None) -> int | None:
+    """Highlight a range; returns the previous CharBackColor.
+
+    Both ``CharBackColor`` and ``CharHighlight`` are set: LibreOffice
+    builds differ in which property their renderer honours for character
+    highlighting, and setting only one can leave the word visibly
+    un-highlighted. Use :func:`restore_range_background` with
+    :func:`get_range_backgrounds` to undo exactly.
+    """
     if word_cursor is None:
         return None
-    try:
-        previous = word_cursor.getPropertyValue("CharBackColor")
-    except Exception:
-        previous = -1
-    try:
-        word_cursor.setPropertyValue("CharBackColor", int(color) if color is not None else -1)
-    except Exception:
-        pass
+    previous = _prop(word_cursor, "CharBackColor")
+    value = int(color) if color is not None else -1
+    for prop in ("CharBackColor", "CharHighlight"):
+        try:
+            word_cursor.setPropertyValue(prop, value)
+        except Exception:
+            pass
     return previous
+
+
+def restore_range_background(word_cursor, back_color, highlight_color) -> None:
+    """Restore the exact (CharBackColor, CharHighlight) a range had before."""
+    if word_cursor is None:
+        return
+    for prop, value in (("CharBackColor", back_color), ("CharHighlight", highlight_color)):
+        try:
+            word_cursor.setPropertyValue(prop, -1 if value is None else int(value))
+        except Exception:
+            pass
+
+
+def scroll_range_into_view(doc, word_cursor) -> bool:
+    """Scroll the view so ``word_cursor`` is visible (collapsed caret).
+
+    Moving the text view cursor is the portable way to scroll a Writer
+    document from UNO. Callers that also listen for selection changes must
+    suppress their listener around this call, or the scroll itself would
+    be mistaken for a click-to-seek.
+    """
+    if word_cursor is None:
+        return False
+    try:
+        controller = doc.getCurrentController()
+        view = controller.getViewCursor()
+        view.gotoRange(word_cursor.getStart(), False)
+        return True
+    except Exception:
+        return False
 
 
 def cursor_word(doc, block: dict) -> tuple[int, int] | None:
@@ -533,9 +627,11 @@ def cursor_word(doc, block: dict) -> tuple[int, int] | None:
                 continue
             cursor = text.createTextCursorByRange(start)
             cursor.gotoRange(point, True)
-            offset = len(cursor.getString())
-            content = segment_text(doc, block, seg["index"])
-            for i, match in enumerate(re.finditer(r"\S+", content)):
+            # Raw (unnormalised) text on both sides so the offset counts
+            # the same characters the regex walks over.
+            offset = len(cursor.getString() or "")
+            content = _segment_raw_text(doc, block, seg["index"])
+            for i, match in enumerate(word_token_matches(content, _block_include_timestamps(block))):
                 if match.start() <= offset <= match.end():
                     return seg["index"], i
     except Exception:
@@ -551,7 +647,9 @@ def block_transcript(doc, block: dict) -> Transcript | None:
         global_idx = 0
         for seg_meta in block.get("segments", []):
             content = segment_text(doc, block, seg_meta["index"])
-            tokens = re.findall(r"\S+", content)
+            # Exclude a "[00:00]" prefix token: counting it as a word
+            # shifted every rebuilt timing by one word.
+            tokens = [m.group(0) for m in word_token_matches(content, _block_include_timestamps(block))]
             words: list[Word] = []
             if not tokens:
                 continue

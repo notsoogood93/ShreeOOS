@@ -282,3 +282,111 @@ def test_set_items_updates_the_listbox_model(monkeypatch):
 
     ui.set_items(Dialog(), "jobs", ["first", "second"])
     assert model.StringItemList == ("first", "second")
+
+
+def test_playback_update_highlights_active_word_and_clears_in_pause(monkeypatch):
+    """Shorts semantics at the dialog level: only the pronounced word is
+    lit, the panel caption shows it even before insertion, and the
+    highlight clears during a pause instead of freezing on the last word.
+    """
+    _fake_uno(monkeypatch)
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parent.parent))
+    monkeypatch.delitem(sys.modules, "shreeoos_writer.dialogs", raising=False)
+    import shreeoos_writer.dialogs as dialogs
+    from shreeoos_writer.sync import PlaybackClock, PlaybackSync
+    from shreeoos_writer.transcript import Segment, Transcript, Word
+
+    texts = {}
+    monkeypatch.setattr(dialogs.ui, "set_text", lambda dialog, name, text: texts.__setitem__(name, text))
+
+    class FakeRangeCursor:
+        def __init__(self):
+            self.props = {"CharBackColor": -1, "CharHighlight": -1}
+
+        def getPropertyValue(self, name):
+            return self.props.get(name, -1)
+
+        def setPropertyValue(self, name, value):
+            self.props[name] = value
+
+        def getStart(self):
+            return self
+
+    highlighted = []
+    monkeypatch.setattr(
+        dialogs,
+        "word_range",
+        lambda doc, block, seg, word: highlighted.append((seg, word)) or FakeRangeCursor(),
+    )
+    monkeypatch.setattr(
+        dialogs,
+        "get_range_backgrounds",
+        lambda cursor: (cursor.getPropertyValue("CharBackColor"), cursor.getPropertyValue("CharHighlight")),
+    )
+    monkeypatch.setattr(dialogs, "scroll_range_into_view", lambda doc, cursor: True)
+    monkeypatch.setattr(dialogs.ui, "checked", lambda dialog, name: False)
+
+    class FakePlayer:
+        backend = "fake"
+        position_value = 0.5
+        playing = True
+
+        def is_playing(self):
+            return self.playing
+
+        def position(self):
+            return self.position_value
+
+    words = [
+        Word(0, 0.0, 1.0, "one", 0.9, 0, 0),
+        Word(1, 1.1, 2.0, "two", 0.9, 0, 1),
+        Word(2, 3.0, 4.0, "three", 0.9, 1, 0),
+    ]
+    transcript = Transcript(
+        duration=4.0,
+        segments=[Segment(0, 0.0, 2.0, "one two", words[:2]), Segment(1, 3.0, 4.0, "three", words[2:])],
+    )
+
+    dialog = dialogs.MainDialog.__new__(dialogs.MainDialog)
+    dialog.dialog = object()
+    dialog.doc = object()
+    dialog.config = types.SimpleNamespace(highlight_color=0xFFFF00, follow_highlight_scroll=True)
+    dialog.transcript = transcript
+    dialog.sync = PlaybackSync(transcript)
+    dialog.block = {"segments": []}
+    dialog.player = FakePlayer()
+    dialog._silent_mode = False
+    dialog._clock = PlaybackClock()
+    dialog._fallback_tried = True  # skip the external-player swap in this unit test
+    dialog._stall_warned = False
+    dialog._duration = 4.0
+    dialog._last_position = 0.0
+    dialog.active_word_index = None
+    dialog._active_word_in_segment = -1
+    dialog._previous_color = None
+    dialog._previous_highlight = None
+    dialog._selection_suppress = False
+
+    dialog._update_playback()
+    assert dialog.active_word_index == 0
+    assert "▶ one" in texts["play_status"]
+
+    # Move into the 1 s pause: nothing is pronounced, highlight must clear.
+    dialog.player.position_value = 2.5
+    dialog._update_playback()
+    assert dialog.active_word_index is None
+    assert "▶" not in texts["play_status"]
+
+    # End of audio via an external player: it flips to not-playing at the
+    # end instead of delivering a final position — the highlight must
+    # still clear and playback state reset.
+    dialog.player.position_value = 3.5
+    dialog.player.playing = True
+    dialog._update_playback()
+    assert dialog.active_word_index == 1
+    dialog.player.playing = False
+    dialog.player.position_value = 4.0
+    dialog._last_position = 4.0
+    dialog._update_playback()
+    assert dialog.active_word_index is None
+    assert texts["btn_play"] == "Play"

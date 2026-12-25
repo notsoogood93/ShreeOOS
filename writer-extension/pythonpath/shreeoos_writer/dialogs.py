@@ -2,7 +2,8 @@
 
 The main dialog is modeless so it can stay open beside the document while audio
 plays. All network work happens on worker threads; UI updates are drained by a
-250 ms UNO timer on the main thread (UNO is not thread-safe).
+UNO timer on the main thread (UNO is not thread-safe): 250 ms while idle,
+50 ms while audio plays so the karaoke highlight keeps up with fast speech.
 """
 
 from __future__ import annotations
@@ -31,9 +32,12 @@ from .document_ops import (
     cursor_word,
     export_document,
     get_document,
+    get_range_backgrounds,
     insert_transcript,
     latest_block,
+    restore_range_background,
     save_transcript,
+    scroll_range_into_view,
     set_embed_fonts,
     set_range_background,
     transliterate_selection,
@@ -44,8 +48,8 @@ from .fonts import font_choices, font_family_name, install_font_file
 from .formatting import LANGUAGES, format_timestamp, language_label
 from .layout import InsertOptions
 from .legacy_fonts import available_fonts, load_custom_mapping
-from .player import NullPlayer, PlaybackError, Player, create_player
-from .sync import PlaybackSync
+from .player import NullPlayer, PlaybackError, Player, UnoMediaPlayer, create_external_player, create_player
+from .sync import PlaybackClock, PlaybackSync
 from .transcript import Transcript, from_api, load_file
 
 _OPEN_DIALOGS: dict[object, object] = {}
@@ -132,6 +136,10 @@ class MainDialog:
         self.sync: PlaybackSync | None = None
         self.active_word_index: int | None = None
         self._previous_color = None
+        self._previous_highlight = None
+        self._clock = PlaybackClock()
+        self._fallback_tried = False
+        self._stall_warned = False
         self._queue: queue.Queue = queue.Queue()
         self._poll_stop = threading.Event()
         self._poll_thread: threading.Thread | None = None
@@ -158,6 +166,8 @@ class MainDialog:
         self._load_fonts()
         self._restore_document_state()
         ui.on_close(self.dialog, self.dispose)
+        self._timer_idle = 0.25
+        self._timer_playing = 0.05
         self.timer = ui.Timer(ctx, 250, self._tick, window=self.dialog)
         self.timer.start()
         self.dialog.setVisible(True)
@@ -277,6 +287,16 @@ class MainDialog:
         ui.add_label(model, "time", "00:00 / 00:00", 306, 526, 150, 12)
         ui.add_checkbox(
             model, "chk_follow", "Click in a word to seek", 16, 546, 230, 14, self.config.follow_playback
+        )
+        ui.add_checkbox(
+            model,
+            "chk_scroll",
+            "Follow highlighting",
+            252,
+            546,
+            180,
+            14,
+            getattr(self.config, "follow_highlight_scroll", True),
         )
         ui.add_label(model, "play_status", "Load a transcript to enable playback.", 16, 564, 448, 22)
 
@@ -508,15 +528,30 @@ class MainDialog:
         )
 
     def _set_transcript(self, transcript: Transcript) -> None:
+        # A block/highlight left over from a previously inserted transcript
+        # must not be reused for this one: word indices would point into
+        # the wrong document text and the highlight would land on the
+        # wrong words. Insertion (or reopening the document) rebinds it.
+        self._clear_highlight()
+        self.block = None
         self.transcript = transcript
         self.sync = PlaybackSync(transcript)
         self._duration = transcript.effective_duration()
+        self._last_position = 0.0
+        self._playback_clock().reset(0.0)
+        self._fallback_tried = False
+        self._stall_warned = False
         if transcript.audio_path:
             self.audio_path = transcript.audio_path
             ui.set_text(self.dialog, "audio_field", self.audio_path)
         self._close_player()
         ui.set_text(self.dialog, "title", transcript.title)
-        ui.set_text(self.dialog, "play_status", "Ready. Press Play to review the audio.")
+        ui.set_text(
+            self.dialog,
+            "play_status",
+            "Ready. Press Play — the active word is highlighted live here and, "
+            "once inserted, in the document.",
+        )
         ui.set_text(self.dialog, "time", f"00:00 / {format_timestamp(self._duration, 'MM:SS')}")
         # Detect the script and suggest a font if the current one is Latin-only.
         ui.set_text(
@@ -856,6 +891,7 @@ class MainDialog:
             self.config.include_timestamps = ui.checked(self.dialog, "chk_timestamps")
             self.config.include_confidence = ui.checked(self.dialog, "chk_confidence")
             self.config.follow_playback = ui.checked(self.dialog, "chk_follow")
+            self.config.follow_highlight_scroll = ui.checked(self.dialog, "chk_scroll")
             save_config(self.config)
         except Exception:
             pass
@@ -899,13 +935,57 @@ class MainDialog:
             return None
         return self.player
 
-    def _toggle_play(self) -> None:
+    def _playback_clock(self) -> PlaybackClock:
+        clock = getattr(self, "_clock", None)
+        if clock is None:
+            clock = PlaybackClock()
+            self._clock = clock
+        return clock
+
+    def _set_fast_timer(self, fast: bool) -> None:
+        """Tick at 50 ms while playing so short words are not skipped.
+
+        The old fixed 250 ms tick (when the AsyncCallback was delivered at
+        all) jumped over fast-spoken words and made the highlight lag or
+        freeze on short utterances.
+        """
+        timer = getattr(self, "timer", None)
+        if timer is None:
+            return
+        timer.interval = getattr(self, "_timer_playing", 0.05) if fast else getattr(self, "_timer_idle", 0.25)
+        if fast:
+            try:
+                timer.wake()
+            except Exception:
+                pass
+
+    def _is_playing_now(self) -> bool:
         if getattr(self, "_silent_mode", False):
-            # Pause the silent clock; the next press resumes from _last_position.
-            self._last_position = self._position()
-            self._silent_mode = False
-            self.player = None
-            ui.set_text(self.dialog, "btn_play", "Play")
+            return True
+        if self.player is not None and not isinstance(self.player, NullPlayer):
+            try:
+                return bool(self.player.is_playing())
+            except Exception:
+                return False
+        return False
+
+    def _begin_playback_ui(self) -> None:
+        self._fallback_tried = False
+        self._stall_warned = False
+        self._set_fast_timer(True)
+        ui.set_text(self.dialog, "btn_play", "Pause")
+        # Highlight the first word immediately instead of waiting one tick.
+        self._update_playback()
+
+    def _toggle_play(self) -> None:
+        if self._is_playing_now():
+            self._pause_playback()
+            return
+        if getattr(self, "_silent_mode", False):
+            # Resume the silent clock from where it was paused.
+            self._silent_start = time.monotonic()
+            self._silent_offset = self._last_position
+            self._begin_playback_ui()
             return
         player = self._ensure_player()
         if player is None:
@@ -913,25 +993,50 @@ class MainDialog:
             self._silent_play()
             return
         try:
-            if player.is_playing():
-                player.pause()
-                ui.set_text(self.dialog, "btn_play", "Play")
-            else:
-                pos = player.position()
-                if self._duration and pos >= self._duration - 0.2:
-                    pos = 0.0
-                player.play(pos)
-                ui.set_text(self.dialog, "btn_play", "Pause")
+            pos = player.position()
+            if self._duration and pos >= self._duration - 0.2:
+                pos = 0.0
+            self._playback_clock().seek(pos, time.monotonic())
+            player.play(pos)
         except PlaybackError as exc:
             self._show_error(exc)
+            return
+        self._begin_playback_ui()
+
+    def _pause_playback(self) -> None:
+        self._last_position = self._position()
+        if getattr(self, "_silent_mode", False):
+            self._silent_mode = False
+            self.player = None
+        elif self.player is not None:
+            try:
+                self.player.pause()
+            except Exception:
+                pass
+        self._playback_clock().reset(self._last_position, now=time.monotonic())
+        self._set_fast_timer(False)
+        ui.set_text(self.dialog, "btn_play", "Play")
+        ui.set_text(self.dialog, "play_status", "Paused. Press Play to resume.")
 
     def _silent_play(self) -> None:
         self._silent_start = time.monotonic()
         self._silent_offset = self._last_position
         self.player = NullPlayer()
         self._silent_mode = True
-        ui.set_text(self.dialog, "btn_play", "Pause")
-        ui.set_text(self.dialog, "play_status", "Silent review: highlighting follows the clock.")
+        self._begin_playback_ui()
+        ui.set_text(
+            self.dialog,
+            "play_status",
+            "Silent review (no audio backend): " + self._caption(self._last_position),
+        )
+
+    def _caption(self, position: float) -> str:
+        if self.sync is None:
+            return ""
+        try:
+            return self.sync.caption_at(position)
+        except Exception:
+            return ""
 
     def _stop_playback(self) -> None:
         if self.player is not None:
@@ -942,8 +1047,13 @@ class MainDialog:
         self._clear_highlight()
         self._last_position = 0.0
         self._silent_mode = False
+        self._playback_clock().reset(0.0, now=time.monotonic())
+        self._fallback_tried = False
+        self._stall_warned = False
+        self._set_fast_timer(False)
         ui.set_text(self.dialog, "btn_play", "Play")
         ui.set_text(self.dialog, "time", f"00:00 / {format_timestamp(self._duration, 'MM:SS')}")
+        ui.set_text(self.dialog, "play_status", "Stopped. Press Play to review the audio.")
         if self.sync is not None:
             self.sync.reset()
 
@@ -955,6 +1065,8 @@ class MainDialog:
                 pass
         self.player = None
         self._silent_mode = False
+        self._playback_clock().reset(self._last_position, now=time.monotonic())
+        self._set_fast_timer(False)
 
     def _position(self) -> float:
         if getattr(self, "_silent_mode", False):
@@ -962,71 +1074,142 @@ class MainDialog:
                 self._duration or 1e12,
                 self._silent_offset + (time.monotonic() - self._silent_start),
             )
-        if self.player is not None:
+        if self.player is not None and not isinstance(self.player, NullPlayer):
             try:
-                return self.player.position()
+                reported = self.player.position()
             except Exception:
-                pass
+                return self._last_position
+            # Trust the backend while it advances; if its position freezes
+            # (silent/broken LibreOffice media backend), synthesise from
+            # the wall clock so highlighting keeps pace with the audio.
+            return self._playback_clock().observe(reported, time.monotonic(), playing=True)
         return self._last_position
 
     def _update_playback(self) -> None:
         if self.sync is None:
             return
-        playing = False
-        if getattr(self, "_silent_mode", False):
-            playing = True
-        elif self.player is not None:
-            try:
-                playing = self.player.is_playing()
-            except Exception:
-                playing = False
-        if not playing:
+        if not self._is_playing_now():
+            # An external player reports "not playing" the moment it exits
+            # at the end of the file, before we get a final position tick.
+            # Treat that as end-of-audio so the last highlight clears.
+            if (
+                self.player is not None
+                and not isinstance(self.player, NullPlayer)
+                and self._duration
+                and self._last_position >= self._duration - 0.1
+                and self.sync.current is not None
+            ):
+                self._stop_playback()
             return
         position = self._position()
         self._last_position = position
+        clock = self._playback_clock()
+        if clock.stalled and not getattr(self, "_fallback_tried", False):
+            self._fallback_tried = True
+            self._try_external_fallback(position)
         word = self.sync.tick(position)
         if word is not None:
             self._highlight_word(word.segment_index, word.word_index)
+        else:
+            # Pause between sentences: no word is being pronounced, so no
+            # word stays highlighted (previously the last word froze lit).
+            self._clear_highlight()
         ui.set_text(
             self.dialog,
             "time",
             f"{format_timestamp(position, 'MM:SS')} / {format_timestamp(self._duration, 'MM:SS')}",
         )
-        if getattr(self, "_silent_mode", False) and self._duration and position >= self._duration:
+        # Live Shorts-style caption in the panel: visible immediately on
+        # Play and even before the transcript is inserted into the doc.
+        caption = self._caption(position)
+        if caption:
+            prefix = ""
+            if clock.stalled and not getattr(self, "_stall_warned", False):
+                self._stall_warned = True
+                prefix = "Audio position stalled — highlighting by clock. "
+            elif clock.stalled:
+                prefix = "Highlighting by clock (audio position stalled). "
+            ui.set_text(self.dialog, "play_status", prefix + caption)
+        if self._duration and position >= self._duration:
             self._stop_playback()
+
+    def _try_external_fallback(self, position: float) -> None:
+        """Swap a frozen LibreOffice media player for an external one."""
+        if not isinstance(self.player, UnoMediaPlayer) or not self.audio_path:
+            return
+        external = create_external_player(self.audio_path, self._duration)
+        if external is None:
+            return
+        try:
+            old = self.player
+            old.close()
+        except Exception:
+            pass
+        self.player = external
+        self._playback_clock().seek(position, time.monotonic())
+        try:
+            external.play(position)
+        except Exception:
+            pass
 
     def _highlight_word(self, segment_index: int, word_index: int) -> None:
         if self.block is None:
+            # Not inserted yet: the panel caption (updated by
+            # _update_playback) is the live highlight preview.
             return
         if (segment_index, word_index) == (
             self.active_word_index,
             getattr(self, "_active_word_in_segment", -1),
         ):
             return
+        segment_changed = self.active_word_index != segment_index
         self._clear_highlight()
         cursor = word_range(self.doc, self.block, segment_index, word_index)
         if cursor is None:
             return
-        self._previous_color = set_range_background(cursor, self.config.highlight_color)
+        self._previous_color, self._previous_highlight = get_range_backgrounds(cursor)
+        set_range_background(cursor, self.config.highlight_color)
         self.active_word_index = segment_index
         self._active_word_in_segment = word_index
+        # Keep the speaking word on screen as playback crosses into a new
+        # paragraph, without moving the caret on every single word.
+        if segment_changed and self._follow_scroll_enabled():
+            self._selection_suppress = True
+            try:
+                scroll_range_into_view(self.doc, cursor)
+            finally:
+                self._selection_suppress = False
+
+    def _follow_scroll_enabled(self) -> bool:
+        try:
+            return bool(ui.checked(self.dialog, "chk_scroll"))
+        except Exception:
+            return bool(getattr(self.config, "follow_highlight_scroll", True))
 
     def _clear_highlight(self) -> None:
-        if self.active_word_index is None or self.block is None:
-            self.active_word_index = None
+        segment = self.active_word_index
+        word_in_segment = getattr(self, "_active_word_in_segment", -1)
+        # Always reset the bookkeeping, even when there is nothing (left)
+        # to repaint — stale state previously made the next highlight of
+        # the same word compare equal and get skipped.
+        self.active_word_index = None
+        self._active_word_in_segment = -1
+        if segment is None or self.block is None or word_in_segment < 0:
+            self._previous_color = None
+            self._previous_highlight = None
             return
         try:
-            cursor = word_range(
-                self.doc, self.block, self.active_word_index, getattr(self, "_active_word_in_segment", -1)
-            )
+            cursor = word_range(self.doc, self.block, segment, word_in_segment)
             if cursor is not None:
-                set_range_background(
-                    cursor, self._previous_color if self._previous_color not in (None, -1) else -1
+                restore_range_background(
+                    cursor,
+                    self._previous_color if self._previous_color is not None else -1,
+                    self._previous_highlight if self._previous_highlight is not None else -1,
                 )
         except Exception:
             pass
-        self.active_word_index = None
         self._previous_color = None
+        self._previous_highlight = None
 
     def _seek_cursor(self) -> None:
         if self.block is None:
@@ -1048,16 +1231,24 @@ class MainDialog:
         if target is None:
             return
         self._last_position = max(0.0, target.start - 0.05)
-        if self.player is not None:
+        if self.player is not None and not isinstance(self.player, NullPlayer):
             try:
                 self.player.seek(self._last_position)
             except Exception:
                 pass
+        self._playback_clock().seek(self._last_position, time.monotonic())
         if getattr(self, "_silent_mode", False):
             self._silent_start = time.monotonic()
             self._silent_offset = self._last_position
         self.sync.tick(self._last_position)
         self._highlight_word(seg, word)
+        caption = self._caption(self._last_position)
+        if caption:
+            ui.set_text(self.dialog, "play_status", caption)
+        try:
+            self.timer.wake()
+        except Exception:
+            pass
 
     def _toggle_follow(self) -> None:
         controller = self.doc.getCurrentController()
@@ -1079,7 +1270,7 @@ class MainDialog:
     def _on_selection(self) -> None:
         if self._selection_suppress or not ui.checked(self.dialog, "chk_follow"):
             return
-        if self.block is None or self.player is None:
+        if self.block is None:
             return
         found = cursor_word(self.doc, self.block)
         if not found:
@@ -1093,12 +1284,17 @@ class MainDialog:
                 self._selection_suppress = True
                 try:
                     target = max(0.0, item.start - 0.05)
+                    self._last_position = target
+                    self._playback_clock().seek(target, time.monotonic())
                     if getattr(self, "_silent_mode", False):
                         self._silent_start = time.monotonic()
                         self._silent_offset = target
-                        self._last_position = target
-                    elif self.player is not None:
+                    elif self.player is not None and not isinstance(self.player, NullPlayer):
                         self.player.seek(target)
+                    # Show the clicked word at once, even while paused.
+                    if self.sync is not None:
+                        self.sync.tick(target)
+                    self._highlight_word(seg, word)
                 finally:
                     self._selection_suppress = False
                 break
@@ -1114,7 +1310,9 @@ class MainDialog:
             "-r requirements.txt -r requirements-model.txt; python scripts/download_model.py "
             "--model small. Then reopen this panel.\n"
             "2. Marathi/Sanskrit: choose the language hint and a multilingual model (small or larger is more accurate than tiny).\n"
-            "3. Insert the transcript, then press Play. The current word is highlighted; click a word to seek.\n"
+            "3. Press Play: the word being pronounced is highlighted live in this panel, "
+            "and in the document once you insert the transcript. Nothing is highlighted during pauses. "
+            "Click a word to seek.\n"
             "4. Tools: load fonts, convert legacy Kruti Dev/DevLys text, transliterate, export ODT/DOCX/PDF/SRT/VTT/JSON.\n\n"
             "Fully offline: the extension only talks to 127.0.0.1.",
         )

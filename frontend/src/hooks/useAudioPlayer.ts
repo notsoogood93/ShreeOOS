@@ -28,10 +28,27 @@ export function useAudioPlayer(streamSrc: string | null) {
     el.addEventListener("play", onPlay);
     el.addEventListener("pause", onPause);
     el.addEventListener("ended", onEnded);
+    // `timeupdate` fires only ~4 times/second, which skips short words
+    // entirely. While playing, track the element with rAF so karaoke
+    // highlighting switches on the exact word being pronounced.
+    let raf = 0;
+    const pump = () => {
+      if (!el.paused && !el.ended) {
+        setCurrentTime(el.currentTime);
+        raf = window.requestAnimationFrame(pump);
+      }
+    };
+    const onPlayPump = () => {
+      cancelAnimationFrame(raf);
+      raf = window.requestAnimationFrame(pump);
+    };
+    el.addEventListener("play", onPlayPump);
     return () => {
+      cancelAnimationFrame(raf);
       el.removeEventListener("timeupdate", onTime);
       el.removeEventListener("durationchange", onDuration);
       el.removeEventListener("play", onPlay);
+      el.removeEventListener("play", onPlayPump);
       el.removeEventListener("pause", onPause);
       el.removeEventListener("ended", onEnded);
     };

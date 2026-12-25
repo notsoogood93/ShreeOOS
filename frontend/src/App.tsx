@@ -172,7 +172,13 @@ export default function App() {
           )}
         </section>
 
-        <TranscribePanel audioPath={audioPath} fileName={fileName} seekTo={player.seekTo} />
+        <TranscribePanel
+          audioPath={audioPath}
+          fileName={fileName}
+          seekTo={player.seekTo}
+          currentTime={player.currentTime}
+          playing={player.playing}
+        />
       </main>
 
       <audio ref={player.audioRef} preload="metadata" playsInline aria-hidden="true" />

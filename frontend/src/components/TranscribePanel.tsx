@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createTranscriptionJob, fetchModelStatus, fetchTranscriptionJob, fetchTranscript } from "../services/api";
 import type { TranscriptionJob, Transcript } from "../types/transcription";
+import { activeWordIndex, wordProgress } from "../utils/karaoke";
 
 interface Props {
   audioPath: string | null;
   fileName: string | null;
   seekTo: (time: number) => void;
+  /** Playback position in seconds — drives the karaoke word highlight. */
+  currentTime: number;
+  playing: boolean;
 }
 
 const POLL_MS = 1000;
@@ -18,13 +22,30 @@ function formatTime(seconds: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-export function TranscribePanel({ audioPath, fileName, seekTo }: Props) {
+export function TranscribePanel({ audioPath, fileName, seekTo, currentTime, playing }: Props) {
   const [job, setJob] = useState<TranscriptionJob | null>(null);
   const [transcript, setTranscript] = useState<Transcript | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [modelNote, setModelNote] = useState<string | null>(null);
   const pollTimer = useRef<number | null>(null);
+  const captionRef = useRef<HTMLParagraphElement | null>(null);
+  const wordRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  // Shorts-style karaoke: exactly the word being pronounced is lit.
+  const activeIndex = useMemo(
+    () => (transcript ? activeWordIndex(transcript.words, currentTime) : -1),
+    [transcript, currentTime]
+  );
+
+  // Keep the active word centred in the caption box while playing.
+  useEffect(() => {
+    if (!playing || activeIndex < 0) return;
+    const box = captionRef.current;
+    const el = wordRefs.current[activeIndex];
+    if (!box || !el) return;
+    box.scrollTop = Math.max(0, el.offsetTop - box.clientHeight / 2 + el.clientHeight / 2);
+  }, [activeIndex, playing]);
 
   // Surface first-run model state honestly — transcription requires a one-time download.
   useEffect(() => {
@@ -168,27 +189,33 @@ export function TranscribePanel({ audioPath, fileName, seekTo }: Props) {
           <div className="transcript-meta">
             <span>{transcript.segments_count} segments</span>
             <span>{transcript.words_count} words</span>
+            <span>{playing ? "▶ highlighting as the audio plays — click a word to seek" : "press play to highlight each word as it is spoken"}</span>
           </div>
-          <ol className="transcript-words">
-            {transcript.words.map((w, i) => (
-              <li key={i} className="transcript-word">
-                <span className="tw-time">{formatTime(w.start)}</span>
+          <p className="transcript-caption" ref={captionRef} aria-label="Transcript with live word highlighting">
+            {transcript.words.map((w, i) => {
+              const isActive = i === activeIndex;
+              const isSpoken = activeIndex >= 0 && i < activeIndex;
+              const fill = isActive ? Math.round(wordProgress(transcript.words, i, currentTime) * 100) : 0;
+              return (
                 <button
+                  key={i}
+                  ref={(el) => {
+                    wordRefs.current[i] = el;
+                  }}
                   type="button"
-                  className="tw-text"
+                  className={
+                    "kw-word" + (isActive ? " kw-active" : "") + (isSpoken ? " kw-spoken" : "")
+                  }
+                  style={isActive ? ({ "--kw-fill": `${fill}%` } as CSSProperties) : undefined}
                   onClick={() => seekTo(w.start)}
                   title={`Seek to ${formatTime(w.start)}`}
+                  aria-current={isActive ? "true" : undefined}
                 >
                   {w.text}
                 </button>
-                {w.confidence !== null && (
-                  <span className="tw-conf" title="Word confidence">
-                    {Math.round(w.confidence * 100)}%
-                  </span>
-                )}
-              </li>
-            ))}
-          </ol>
+              );
+            })}
+          </p>
         </div>
       )}
     </section>
